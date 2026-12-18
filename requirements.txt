@@ -1,5 +1,4 @@
 # Recenser ici les bibliothèques nécessaires et leurs versions une fois testées.
 # Collecte des données en ligne et lecture des flux RSS.
-requests>=2.32.5,<3
 # Création du tableau avec pandas.
 # Analyse, graphiques et export du notebook en HTML.
