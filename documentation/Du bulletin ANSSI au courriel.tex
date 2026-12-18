@@ -1,0 +1,620 @@
+% Guide de construction du projet. Compiler avec pdfLaTeX et cours-matheo.sty.
+% Inventaire du sujet et des choix de conception
+% 1. Contexte, avis, alertes et identifiants : introduction.
+% 2. Schéma de traitement et sources locales (sujet, § 8) : organisation et collecte.
+% 3. RSS, détail JSON et références explicites ou textuelles : étapes 1 et 2.
+% 4. Fiches MITRE, EPSS, données manquantes : étape 3.
+% 5. Colonnes, cardinalité et CSV : étape 4.
+% 6. Exploration, visualisations, interprétation : étape 5.
+% 7. Critères, abonnements et envoi : étape 6.
+% 8. Équipe, revue, livrables, calendrier et prolongement : tests et remise.
+% Les extraits Python du sujet sont étudiés par leurs entrées et sorties.
+% Aucun programme n'est implémenté dans ce guide.
+\documentclass[a4paper,11pt]{article}
+\usepackage{cours-matheo}
+\fancyhead[R]{\small 18 décembre 2026}
+\fancyfoot[R]{\small Python - 2026 - 2027}
+% --- AJOUTS du document ---
+\fancyfoot[L]{} % AJOUT : neutraliser la signature personnelle du gabarit.
+\setcounter{tocdepth}{1} % AJOUT : conserver le plan des étapes sur une page.
+\tikzset{bloc/.style={draw=#1,fill=#1!5,thick,rounded corners=3pt,align=center,inner sep=6pt,font=\small},flux/.style={-{Stealth[length=2.2mm]},thick,myblue!80!black,shorten <=2pt,shorten >=2pt}} % AJOUT : conventions des schémas.
+\usepackage{hyperref}
+\begin{document}
+\thispagestyle{fancy}
+\chaptertitle{Projet Python}{Du bulletin ANSSI au courriel}
+\vspace{-0.9cm}
+\begin{center}
+    \textit{Construction d'un outil de veille et d'analyse des vulnérabilités}
+\end{center}
+\vspace{1cm}
+\renewcommand{\contentsname}{Plan du cours}
+{
+  \hypersetup{linkcolor=black}
+  \tableofcontents
+}
+\vfill
+{\small\textit{Document de travail.} D'après le sujet « Analyse des avis et alertes ANSSI avec enrichissement des CVE », publié le 8 décembre 2026. La répartition des fichiers et les seuils d'essai sont des propositions à discuter en équipe.\par}
+\newpage
+\section{Introduction}\label{sec:intro}
+
+On utilise les bases de Python pour rapprocher des informations dispersées, puis on justifie ce que l'on peut compter à partir du tableau obtenu.
+
+\textbf{Prérequis.}
+\begin{itemize}
+    \item \textbf{Indispensable.} Cours de Python, listes, dictionnaires, boucles et fonctions.
+    \item \textbf{Utile.} Statistique descriptive, fréquences, moyenne et lecture d'un nuage de points.
+\end{itemize}
+
+On installe un logiciel sur son ordinateur. Le lendemain, deux publications signalent des problèmes sur ce logiciel. A-t-on deux mises à jour à faire ? Avant même d'ouvrir Python, il manque une information. Les deux publications parlent-elles de la même faille ?
+
+\subsection{Que désigne une CVE ?}
+
+\begin{boxdef}[label=def:cve]{Bulletin et identifiant CVE}
+Le CERT-FR, au sein de l'Agence nationale de la sécurité des systèmes d'information (ANSSI), publie des \textbf{avis} et des \textbf{alertes}. Un avis informe sur des vulnérabilités et les moyens d'y remédier. Une alerte attire l'attention sur une situation qui demande une intervention rapide.
+
+Un \textbf{identifiant CVE} (\textit{Common Vulnerabilities and Exposures}) est une référence commune qui permet de retrouver la même vulnérabilité dans des sources différentes. Par abus de langage, on dit souvent « une CVE » pour parler de la vulnérabilité référencée.
+\end{boxdef}
+
+Prenons les références du premier exemple de l'énoncé. \texttt{CERTFR-2024-ALE-001} identifie un document du CERT-FR. \texttt{CVE-2024-22024} identifie une vulnérabilité. Le nombre qui termine cette seconde référence ne renseigne ni sur sa gravité ni sur le nombre de produits touchés.
+
+\subsection{Un exemple que l'on va suivre jusqu'au courriel}
+
+\begin{boxex}[label=ex:depart]{Deux bulletins pour un même logiciel}
+Un avis $A$ mentionne deux vulnérabilités $X$ et $Y$. Une alerte $B$ revient sur $X$. La première vulnérabilité touche deux logiciels, Atlas et Boréal. La seconde touche Atlas uniquement. On cherche à prévenir une personne qui utilise Atlas.
+
+Les lettres, les produits, les versions et les scores de cet exemple sont fictifs. $X$ et $Y$ abrègent chacun un identifiant CVE complet.
+\end{boxex}
+
+En suivant les traits de la figure~\ref{fig:liens} depuis Atlas, on remonte à deux vulnérabilités. Si l'on poursuit jusqu'aux bulletins, on trouve trois chemins. Lequel de ces nombres faut-il afficher ?
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \foreach \x/\titre in {0/Bulletins,5/Vulnérabilités,10/Produits}
+    \node[font=\small\bfseries] at (\x,0.9) {\titre};
+  \node[bloc=myblue,minimum width=29mm] (a) at (0,0) {Avis $A$};
+  \node[bloc=myblue,minimum width=29mm] (b) at (0,-1.45) {Alerte $B$};
+  \node[bloc=myred,minimum width=22mm] (y) at (5,0) {CVE $Y$};
+  \node[bloc=myred,minimum width=22mm] (x) at (5,-1.45) {CVE $X$};
+  \node[bloc=mygreen,minimum width=29mm] (at) at (10,0) {Atlas};
+  \node[bloc=mygreen,minimum width=29mm] (bo) at (10,-1.45) {Boréal};
+  \draw[flux] (a.east)--(y.west);
+  \draw[flux] ([yshift=-6pt]a.east)--([yshift=6pt]x.west);
+  \draw[flux] (b.east)--(x.west);
+  \draw[flux] (y.east)--(at.west);
+  \draw[flux] ([yshift=6pt]x.east)--([yshift=-6pt]at.west);
+  \draw[flux] (x.east)--(bo.west);
+\end{tikzpicture}
+\caption{À gauche, un bulletin cite une CVE. À droite, une CVE concerne un produit.}
+\label{fig:liens}
+\end{figure}
+
+Pour compter les failles d'Atlas, on retiendra $X$ et $Y$ une fois chacune. Pour justifier la présence de $X$ dans le futur message, on conservera les deux liens vers $A$ et $B$.
+
+\newpage
+\section{Organisation du projet et première séance}\label{sec:orga}
+
+On pourrait commencer par lire tous les avis disponibles. Si le tableau final était vide, comment saurait-on où chercher l'erreur ? Fixons-nous un premier objectif que l'on peut vérifier à la main. \textbf{À la fin de la première séance, on veut lire un seul bulletin et retrouver son titre, son type, sa date et son lien.}
+
+\subsection{Quel fichier ouvre-t-on en premier ?}
+
+Le fichier \texttt{main.py} sera le point d'entrée. Il appellera les fonctions des autres fichiers dans l'ordre donné par la figure~\ref{fig:ensemble}. Chaque fois qu'une étape fonctionne sur notre exemple, on ajoutera son appel dans \texttt{main.py}. On pourra ainsi s'arrêter juste après l'étape que l'on étudie.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+ \node[bloc=myblue,minimum width=48mm] (local) at (-3.55,0) {\textbf{Fichiers locaux}\\Dossier \texttt{donnees/}};
+ \node[bloc=myblue,minimum width=48mm] (web) at (3.55,0) {\textbf{Accès en ligne}\\Flux RSS et API};
+ \node[bloc=myblue,minimum width=74mm] (ac) at (0,-1.6) {\texttt{config.py} et \texttt{acces\_donnees.py}};
+ \node[bloc=myblue,minimum width=74mm] (id) at (0,-2.95) {\texttt{bulletins.py} et \texttt{extraction\_cve.py}};
+ \node[bloc=myred,minimum width=48mm] (mi) at (-3.55,-4.55) {\texttt{mitre.py}\\Gravité et produits};
+ \node[bloc=myred,minimum width=48mm] (ep) at (3.55,-4.55) {\texttt{epss.py}\\Probabilité et date};
+ \node[bloc=mygreen,minimum width=74mm] (csv) at (0,-6.25) {\texttt{consolidation.py}\\Tableau pandas et fichier CSV};
+ \node[bloc=mygreen,minimum width=58mm] (nb) at (-3.55,-8) {\texttt{analyse.ipynb}\\Graphiques et interprétation};
+ \node[bloc=mygreen,minimum width=58mm] (msg) at (3.55,-8) {\texttt{alertes.py} et \texttt{notifications.py}\\Sélection et envoi};
+ \foreach \u/\v in {local/ac,web/ac,ac/id,id/mi,id/ep,mi/csv,ep/csv,csv/nb,csv/msg}
+   \draw[flux] (\u) -- (\v);
+\end{tikzpicture}
+\caption{Les deux utilisations du tableau. Le notebook peut relire le CSV à tout moment.}
+\label{fig:ensemble}
+\end{figure}
+
+\begin{boxméthode}{Construire la première version dans VS Code}
+\begin{enumerate}
+ \item Ouvrir \texttt{config.py}. Choisir le mode de lecture et repérer le dossier \texttt{donnees/} à partir de la racine du projet. Prévoir un délai et une durée maximale d'attente pour le mode en ligne.
+ \item Ouvrir \texttt{modules/acces\_donnees.py}. Lire un fichier fourni par le professeur. Si les dossiers sont encore vides, choisir une seule entrée du flux des avis.
+ \item Dans \texttt{modules/bulletins.py}, extraire les renseignements voulus. Dans \texttt{main.py}, les afficher pour ce seul bulletin.
+ \item Comparer chaque valeur avec la publication d'origine. Changer de bulletin et recommencer avant de traiter la liste complète.
+\end{enumerate}
+\end{boxméthode}
+
+\texttt{modules/\_\_init\_\_.py} regroupe les modules dans un paquet Python. On le laissera vide de toute opération de lecture ou d'envoi. Importer une fonction pour la tester doit rester sans effet sur la messagerie.
+
+\newpage
+\section{Étape 1. Lire les avis et les alertes}\label{sec:collecte}
+
+\subsection{Où se trouve l'information ?}
+
+\begin{boxdef}{Flux RSS, document JSON et API}
+Un \textbf{flux RSS} est une liste de publications que l'on peut lire automatiquement. Chaque entrée donne notamment un titre et un lien.
+
+Le \textbf{JSON} est un format de représentation de données. Après lecture en Python, un objet JSON devient un dictionnaire et un tableau JSON devient une liste.
+
+Une \textbf{API} est une interface par laquelle un programme adresse une demande à un service. Dans le projet, on fournira par exemple un identifiant CVE pour recevoir une fiche au format JSON.
+\end{boxdef}
+
+On retrouve ici une distinction familière. Le sommaire d'un livre permet de choisir le chapitre que l'on va lire. De même, le flux permet de choisir un bulletin. Il reste à ouvrir sa fiche détaillée pour connaître les références citées.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[1,l] X[2,l]}}
+Source & Dossier local & Accès en ligne \\
+Avis & \texttt{donnees/avis/} & \href{https://www.cert.ssi.gouv.fr/avis/feed/}{Flux des avis du CERT-FR} \\
+Alertes & \texttt{donnees/alertes/} & \href{https://www.cert.ssi.gouv.fr/alerte/feed/}{Flux des alertes du CERT-FR} \\
+Fiche CVE & \texttt{donnees/mitre/} & \href{https://cveawg.mitre.org/api/cve/CVE-2023-24488}{Exemple de fiche MITRE du sujet} \\
+Score EPSS & \texttt{donnees/first/} & \href{https://api.first.org/data/v1/epss?cve=CVE-2023-46805}{Exemple de réponse de FIRST du sujet} \\
+\end{tableau}
+\end{center}
+
+\subsection{Pourquoi séparer la lecture du traitement ?}
+
+En local, on énumère les fichiers des deux premiers dossiers et on lit directement leurs fiches. En ligne, on lit les deux flux avec une bibliothèque telle que \texttt{feedparser}. On pourra ensuite récupérer les documents avec \texttt{requests}. Dans les deux cas, on veut transmettre à la fonction suivante une liste de dictionnaires ayant les mêmes clés.
+
+\begin{boxex}{Ce que l'on doit obtenir à la première séance}
+Pour l'avis $A$, on pourrait lire le titre « Deux vulnérabilités dans Atlas », le type « Avis », une date de publication et un lien. On ajoute l'identifiant du bulletin et sa description lorsqu'elle est disponible. Si le champ de description manque, on garde l'avis. Si la date de révision est également fournie, on la distingue de la date de publication.
+\end{boxex}
+
+\begin{boxméthode}{Vérifier nos deux modes de lecture}
+Prendre un bulletin présent dans les deux sources et comparer son identifiant, son type et son titre. On vérifiera sa date à révision identique. Un fichier archivé et le flux du jour peuvent couvrir des périodes différentes. Comparer uniquement la taille des deux listes ne permettrait donc pas de conclure.
+\end{boxméthode}
+
+\begin{remarque}[Attention]
+Pour constituer le premier grand tableau, on privilégiera les copies fournies. En ligne, on espacera les requêtes, par exemple de deux secondes comme le propose le sujet. Un délai entre deux demandes et une limite d'attente pour une réponse règlent deux problèmes différents. Si la réponse tarde trop, on signale la source concernée et on garde la possibilité de reprendre la collecte.
+\end{remarque}
+
+\newpage
+\section{Étape 2. Extraire les identifiants CVE}\label{sec:extraction}
+
+\subsection{Comment passer d'un lien à une liste ?}
+
+Le module \texttt{extraction\_cve.py} reçoit le bulletin de l'étape précédente. Si l'on possède déjà le document JSON, on le réutilise. Sinon, on complète le lien du bulletin par \texttt{json/}, en veillant à conserver une seule barre oblique entre les deux parties.
+
+\begin{boxex}{Lecture de la fiche d'une alerte}
+Le sujet utilise l'alerte \texttt{CERTFR-2024-ALE-001}. On peut ouvrir son \href{https://www.cert.ssi.gouv.fr/alerte/CERTFR-2024-ALE-001/}{bulletin} puis sa \href{https://www.cert.ssi.gouv.fr/alerte/CERTFR-2024-ALE-001/json/}{fiche JSON}. La clé \texttt{cves} contient une liste de dictionnaires. Dans chacun, on lit \texttt{name} pour obtenir l'identifiant et \texttt{url} pour retrouver la référence. Prendre le premier élément seulement ferait perdre toutes les autres CVE.
+\end{boxex}
+
+On peut aussi chercher dans le texte les suites de caractères qui commencent par \texttt{CVE-}, suivies de quatre chiffres, d'un tiret et d'au moins quatre chiffres. Cette recherche par \textbf{expression régulière} sert de contrôle. Une référence dans une note historique mérite vérification avant d'être ajoutée à la liste officielle.
+
+\subsection{À quel moment faut-il retirer les doublons ?}
+
+Reprenons l'exemple~\ref{ex:depart}. Supposons que $X$ apparaisse deux fois dans l'avis $A$, une fois dans la liste et une fois dans le texte. La figure~\ref{fig:dedup} sépare les deux résultats dont on a besoin.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+ \node[font=\small\bfseries] at (0,1.05) {Mentions lues};
+ \node[font=\small\bfseries] at (5.1,1.05) {Liens à conserver};
+ \node[font=\small\bfseries] at (10.4,1.05) {Fiches à demander};
+ \node[bloc=myblue,minimum width=33mm] (a) at (0,0) {Avis $A$\\$X,\ X,\ Y$};
+ \node[bloc=myblue,minimum width=33mm] (b) at (0,-1.8) {Alerte $B$\\$X$};
+ \node[bloc=mygreen,minimum width=38mm] (la) at (5.1,0) {$(A,X)$ et $(A,Y)$};
+ \node[bloc=mygreen,minimum width=38mm] (lb) at (5.1,-1.8) {$(B,X)$};
+ \node[bloc=myred,minimum width=32mm] (c) at (10.4,-0.9) {$X$ et $Y$\\une fois chacun};
+ \draw[flux] (a)--(la);
+ \draw[flux] (b)--(lb);
+ \draw[flux] (la.east)--(c.north west);
+ \draw[flux] (lb.east)--(c.south west);
+\end{tikzpicture}
+\caption{Quatre mentions donnent trois associations et seulement deux CVE distinctes.}
+\label{fig:dedup}
+\end{figure}
+
+\begin{boxméthode}{Garder deux collections}
+\begin{enumerate}
+ \item Pour chaque bulletin, construire un ensemble des identifiants validés. On forme les couples associant ce bulletin à chacune de ses CVE.
+ \item Réunir les identifiants de tous les bulletins dans un deuxième ensemble. Il donne la liste des CVE à enrichir.
+ \item Ranger les réponses dans un dictionnaire dont les clés sont les identifiants CVE. On pourra ainsi retrouver la fiche de $X$ pour $A$, puis pour $B$.
+\end{enumerate}
+\end{boxméthode}
+
+\begin{remarque}[Attention]
+Une liste vide obtenue après lecture et une fiche que l'on n'a pas pu ouvrir ne donnent pas la même information. Dans le premier cas, on conserve le bulletin dans le bilan de collecte avec zéro CVE explicite. Dans le second, on note que le nombre reste inconnu et on garde le lien à relire.
+\end{remarque}
+
+\textbf{Contrôle.} Si l'on retire le bulletin $B$, le nombre de couples passe de trois à deux. Le nombre de fiches distinctes reste égal à deux. Ce petit test permet de repérer une confusion entre les deux collections.
+
+\newpage
+\section{Étape 3. Enrichir les CVE avec MITRE et FIRST}\label{sec:enrichir}
+
+On sait maintenant que deux bulletins mentionnent la vulnérabilité $X$. Que se passe-t-il si l'on exploite cette vulnérabilité ? A-t-on des raisons de penser qu'elle sera exploitée prochainement ? Ces deux questions conduisent à deux mesures différentes.
+
+\begin{boxdef}{CWE, CVSS et EPSS}
+Le \textbf{CWE} (\textit{Common Weakness Enumeration}) classe les faiblesses par nature. Deux vulnérabilités distinctes peuvent correspondre au même type de faiblesse, par exemple un défaut de contrôle des accès.
+
+Le \textbf{CVSS} (\textit{Common Vulnerability Scoring System}) fournit notamment un score de base entre 0 et 10 qui mesure la gravité technique d'une vulnérabilité.
+
+Le \textbf{score EPSS} (\textit{Exploit Prediction Scoring System}) estime la probabilité qu'une vulnérabilité publiée soit exploitée dans la nature au cours des 30 prochains jours. Cette estimation, comprise entre 0 et 1, se rapporte à une date donnée.
+\end{boxdef}
+
+\subsection{Que doit renvoyer chaque module ?}
+
+\textbf{Dans \texttt{mitre.py}.} On part de l'identifiant et on ouvre la fiche correspondante. Dans la partie \texttt{containers} puis \texttt{cna} de l'exemple fourni, on lit la description dans \texttt{descriptions}, le type de faiblesse dans \texttt{problemTypes} et les scores dans \texttt{metrics}. On examine chaque entrée de la liste des mesures pour retrouver une version de CVSS prise en charge. On conserve ensemble version, score et gravité.
+
+Pour chaque entrée de \texttt{affected}, on garde l'éditeur, le produit et les indications de versions qui s'y rapportent. Si la fiche décrit un intervalle, il faut en conserver les bornes. Une version donnée comme exclue ne doit pas figurer parmi les versions touchées.
+
+\textbf{Dans \texttt{epss.py}.} Dans la liste \texttt{data} de la réponse, on cherche l'enregistrement qui porte l'identifiant demandé. On convertit la valeur \texttt{epss} en nombre et on conserve sa date. Si la réponse est vide, le score reste manquant.
+
+\begin{center}
+\begin{tableau}{colspec={l c c c c c}}
+CVSS 3.1 & Nulle & Faible & Moyenne & Élevée & Critique \\
+Score & $0$ & $0{,}1$ à $3{,}9$ & $4{,}0$ à $6{,}9$ & $7{,}0$ à $8{,}9$ & $9{,}0$ à $10$ \\
+\end{tableau}
+\end{center}
+
+Ce barème reprend les intervalles décimaux du \href{https://www.first.org/cvss/v3.1/specification-document}{standard CVSS 3.1 de FIRST, section 5}. L'horizon de prévision est celui du \href{https://www.first.org/epss/}{modèle EPSS de FIRST}. On vérifiera la version du CVSS avant d'appliquer un barème.
+
+\subsection{Deux classements possibles}
+
+\begin{boxex}[label=ex:scores]{Quelle vulnérabilité arrive en tête ?}
+À une même date, $X$ obtient un CVSS de $9{,}8$ et un EPSS de $0{,}04$. Pour $Y$, on relève $7{,}5$ et $0{,}62$. Les deux scores de base sont en version 3.1.
+
+En classant par gravité décroissante, on trouve $X$ en premier. En classant par probabilité estimée, c'est $Y$ qui vient en tête, avec $62\,\%$ contre $4\,\%$. Un seuil de gravité fixé à $9$ écarterait donc la vulnérabilité dont la probabilité d'exploitation estimée est la plus grande.
+\end{boxex}
+
+\begin{remarque}[Attention]
+Un EPSS de $0{,}62$ ne signifie pas que l'ordinateur de l'abonné a $62\,\%$ de chances d'être compromis. Pour savoir si l'alerte le concerne, il faut déjà savoir quel produit il utilise et, si possible, dans quelle version.
+\end{remarque}
+
+\newpage
+\section{Étape 4. Construire le tableau et produire le CSV}\label{sec:csv}
+
+\subsection{Que représente une ligne ?}
+
+Un \textbf{DataFrame} est un tableau de données manipulé ici avec la bibliothèque pandas. Avant de choisir le nom des colonnes, décidons ce que l'on écrira sur une ligne. Pour notre projet, on retiendra une ligne par combinaison distincte d'un bulletin, d'une CVE et d'un produit identifié avec son éditeur. On regroupera les versions de ce produit dans la dernière colonne.
+
+\begin{boxméthode}{Construire le tableau dans \texttt{consolidation.py}}
+\begin{enumerate}
+ \item Parcourir les couples bulletin--CVE de la figure~\ref{fig:dedup}. Recopier l'identifiant du bulletin, son titre, son type, sa date et son lien.
+ \item À partir de la CVE, retrouver sa description, son CWE, son CVSS, sa version de CVSS, sa gravité, son EPSS et la date du score.
+ \item Pour chaque produit distinct, compléter la ligne avec l'éditeur, le nom et les versions touchées. Si le produit est inconnu, conserver une ligne incomplète pour le couple.
+\end{enumerate}
+\end{boxméthode}
+
+\begin{boxex}[label=ex:csv]{Pourquoi obtient-on cinq lignes ?}
+Pour $X$, chacun des deux bulletins donne une ligne pour Atlas et une pour Boréal. Pour $Y$, on a un seul bulletin et un seul produit. En supposant un seul éditeur par logiciel, on obtient l'extrait suivant.
+
+\begin{center}
+\begin{tableau}{colspec={c c l c c l}}
+Bulletin & CVE & Produit & CVSS & EPSS & Versions touchées \\
+$A$ & $X$ & Atlas & $9{,}8$ & $0{,}04$ & 2.0 et 2.1 \\
+$A$ & $X$ & Boréal & $9{,}8$ & $0{,}04$ & 4.0 \\
+$A$ & $Y$ & Atlas & $7{,}5$ & $0{,}62$ & 2.1 \\
+$B$ & $X$ & Atlas & $9{,}8$ & $0{,}04$ & 2.0 et 2.1 \\
+$B$ & $X$ & Boréal & $9{,}8$ & $0{,}04$ & 4.0 \\
+\end{tableau}
+\end{center}
+Le nombre de lignes vaut donc $2\times 2 + 1\times 1 = 5$. Deux versions d'Atlas sur la première ligne ne constituent pas deux produits différents.
+\end{boxex}
+
+\subsection{Que garde-t-on après la fermeture de Python ?}
+
+On écrira le tableau dans \texttt{donnees/vulnerabilites.csv}. Un fichier CSV est un fichier texte dont chaque enregistrement contient des champs séparés par un délimiteur. On choisira par exemple la virgule, le point décimal et l'encodage UTF-8. Les virgules présentes dans une description seront protégées par les guillemets que gère l'outil d'export.
+
+\begin{remarque}[Attention]
+Une version comme \texttt{2.10} est une chaîne de caractères. Si l'on la convertit en nombre, on obtient la même valeur que pour \texttt{2.1}. On perd alors une distinction essentielle pour les alertes.
+\end{remarque}
+
+\textbf{Contrôle après relecture.} On rouvrira le CSV dans une session indépendante. Il doit rester cinq lignes, deux CVE, deux bulletins et deux produits. On vérifiera les accents de Boréal, l'absence de colonne d'index parasite et la possibilité de calculer une moyenne sur les scores. Un score absent doit rester absent.
+
+\newpage
+\section{Étape 5. Analyser les données dans le notebook}\label{sec:analyse}
+
+\subsection{Pourquoi deux moyennes différentes ?}
+
+Ouvrons \texttt{analyse.ipynb} et reprenons le CSV de l'exemple~\ref{ex:csv}. Si l'on demande la moyenne de la colonne CVSS, $X$ intervient quatre fois et $Y$ une fois. Est-ce bien ce que l'on voulait mesurer ?
+
+\begin{boxex}{La gravité moyenne des vulnérabilités}
+Sur les cinq lignes, on calcule :
+\[
+ \overline{s}_{\mathrm{lignes}}=\frac{4\times 9{,}8+7{,}5}{5}=9{,}34.
+\]
+En donnant le même poids à chaque CVE, on obtient :
+\[
+ \overline{s}_{\mathrm{CVE}}=\frac{9{,}8+7{,}5}{2}=8{,}65.
+\]
+On retiendra la seconde moyenne pour décrire les deux vulnérabilités. La première donne davantage de poids à celle qui est citée dans le plus de bulletins et concerne le plus de produits.
+\end{boxex}
+
+Pour construire la figure~\ref{fig:scores}, on garde un point par CVE à date d'observation fixée. Les pointillés délimitent deux régions de sélection à essayer. On les fera varier avant d'arrêter la règle de notification.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+ width=13.7cm,height=6.3cm,axis lines=left,xmin=0,xmax=10.6,ymin=0,ymax=1.09,
+ axis line style={-{Stealth[length=2mm]}},xlabel={Score CVSS 3.1},ylabel={Score EPSS},
+ xtick={0,2,4,6,7,8,9,10},ytick={0,0.25,0.5,0.75,1},
+ yticklabels={$0$,$0{,}25$,$0{,}50$,$0{,}75$,$1$},
+ tick label style={font=\small},label style={font=\small},clip=false]
+ \fill[mygreen!7] (axis cs:7,0.5) rectangle (axis cs:9,1);
+ \fill[myred!6] (axis cs:9,0) rectangle (axis cs:10,1);
+ \draw[myred,thick,dashed] (axis cs:9,0)--(axis cs:9,1);
+ \draw[mygreen,thick,dashed] (axis cs:0,0.5)--(axis cs:10,0.5);
+ \draw[mygreen,thick,densely dotted] (axis cs:7,0.5)--(axis cs:7,1);
+ \fill[mygreen] (axis cs:7.5,0.62) circle (2.6pt);
+ \node[anchor=east,text=mygreen!65!black,font=\small] at (axis cs:6.94,0.64) {$Y\ (7{,}5\,;\,0{,}62)$};
+ \fill[myred] (axis cs:9.8,0.04) circle (1.95pt);
+ \node[anchor=east,text=myred,font=\small] at (axis cs:8.85,0.18) {$X\ (9{,}8\,;\,0{,}04)$};
+ \node[anchor=west,font=\small] at (axis cs:0.35,0.89) {Vert : gravité élevée et EPSS important};
+ \node[anchor=west,font=\small] at (axis cs:0.35,0.76) {Rouge : gravité critique};
+\end{axis}
+\end{tikzpicture}
+\caption{Gravité et probabilité d'exploitation estimée pour les deux CVE fictives.}
+\label{fig:scores}
+\end{figure}
+
+\subsection{Comment passer des deux points à l'ensemble des données ?}
+
+\textbf{Premières cellules.} Charger le fichier, lire quelques lignes et contrôler les types. Pour chaque indicateur, annoncer combien de CVE ont un score disponible. Le nuage de points ne retiendra que celles dont les deux scores sont connus. On indiquera l'effectif ainsi écarté.
+
+\textbf{Cellules suivantes.} Tracer l'histogramme du CVSS et examiner la répartition des CWE. Pour classer les produits, compter les couples produit--CVE distincts. Pour comparer les publications par mois, dénombrer les identifiants de bulletin distincts par type et signaler les mois incomplets.
+
+\textbf{Dernière cellule.} Sous chaque graphique, préciser ce que l'on a compté, décrire une observation chiffrée et en donner une limite. Avec deux points seulement, on ne peut pas conclure que gravité et probabilité d'exploitation varient en sens inverse.
+
+\newpage
+\subsection{Comment construire un graphique que l'on pourra défendre ?}
+
+Un membre du trinôme annonce qu'Atlas est touché par trois vulnérabilités. Il a compté trois lignes relatives à Atlas et son calcul est exact. Pour retrouver l'erreur d'interprétation, on peut représenter côte à côte ce qu'il a compté et ce qu'il voulait compter.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \fill[myblue!80] (0.25,4.35) rectangle ++(0.38,0.23);
+  \node[anchor=west,font=\small] at (0.78,4.465) {Lignes du CSV};
+  \fill[mygreen!80] (5.0,4.35) rectangle ++(0.38,0.23);
+  \node[anchor=west,font=\small] at (5.53,4.465) {CVE distinctes par produit};
+  \foreach \y/\nom/\lignes/\cves in {2.85/Atlas/3/2,1.05/Boréal/2/1}{
+    \node[anchor=east] at (-0.25,\y) {\nom};
+    \fill[myblue!80] (0,{\y+0.07}) rectangle ({3*\lignes},{\y+0.57});
+    \fill[mygreen!80] (0,{\y-0.57}) rectangle ({3*\cves},{\y-0.07});
+    \node[anchor=west,font=\small] at ({3*\lignes+0.07},{\y+0.32}) {\lignes};
+    \node[anchor=west,font=\small] at ({3*\cves+0.07},{\y-0.32}) {\cves};
+  }
+  \draw[-{Stealth},thick] (0,0)--(10.3,0) node[anchor=west,font=\small] {Effectif};
+  \draw[-{Stealth},thick] (0,0)--(0,3.8) node[anchor=east,font=\small] {Produit};
+  \foreach \n in {0,1,2,3} \draw (3*\n,0)--++(0,-0.1) node[below,font=\small] {\n};
+\end{tikzpicture}
+\caption{Deux manières de compter à partir des cinq lignes de l'exemple~\ref{ex:csv}.}
+\label{fig:barres}
+\end{figure}
+
+\begin{boxex}{Commentaire à placer sous la figure~\ref{fig:barres}}
+Atlas apparaît sur trois lignes, pour deux CVE distinctes. Boréal apparaît sur deux lignes, pour une seule CVE. Dans les deux cas, l'écart vient de la seconde publication sur $X$. Si l'on additionne les deux barres vertes, on retrouve trois couples produit--CVE. On a pourtant toujours deux vulnérabilités au total, puisque $X$ est commune aux deux logiciels.
+\end{boxex}
+
+\subsection{Quels autres graphiques apporteront une information différente ?}
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={X[1.05,l] X[1.1,l] X[1.55,l]}}
+Question & Représentation & Précaution de lecture \\
+Les scores sont-ils dispersés chez un même éditeur ? & Boîte à moustaches du CVSS par éditeur & Garder une observation par couple éditeur--CVE et afficher l'effectif de chaque groupe. \\
+Les alertes sont-elles plus fréquentes ce mois-ci ? & Deux courbes mensuelles, avis et alertes & Partir du bilan de collecte pour inclure les bulletins sans CVE. \\
+Quel type de faiblesse revient le plus souvent ? & Barres par catégorie CWE & Compter chaque couple CWE--CVE une fois et indiquer les fiches non classées. \\
+Quel serait l'effet d'un autre seuil EPSS ? & Nombre de CVE retenues en fonction du seuil & Fixer le produit et la date du score. Faire varier un seul paramètre. \\
+\end{tableau}
+\end{center}
+
+Une dernière vérification consiste à fermer le notebook, redémarrer le noyau et exécuter toutes les cellules dans l'ordre. On exportera ensuite la version HTML. En l'ouvrant seule, on doit pouvoir lire les légendes, retrouver les effectifs et comprendre pourquoi on a choisi les critères d'alerte.
+
+\newpage
+\section{Étape 6. Personnaliser les alertes}\label{sec:alertes}
+
+\subsection{À qui faut-il écrire ?}
+
+Une personne utilise Atlas en version 2.1. On a vu que la règle « CVSS supérieur ou égal à 9 » retiendrait $X$ uniquement. On souhaite également pouvoir signaler $Y$ à cet abonné. Comment modifier la règle sans envoyer toutes les publications du CERT-FR ?
+
+\begin{boxméthode}{Première règle à essayer dans \texttt{alertes.py}}
+Retenir d'abord les lignes qui concernent un produit suivi. Si la version installée est connue, vérifier qu'elle figure parmi les versions touchées. Classer à part les correspondances incertaines.
+
+Pour un score de base CVSS 3.1, on pourra ensuite retenir une CVE si elle satisfait l'une des deux conditions suivantes :
+\[
+ \underbrace{s\geq 9}_{\text{gravité critique}}
+ \qquad\text{ou}\qquad
+ \underbrace{7\leq s<9\quad\text{et}\quad p\geq 0{,}50}_{\text{gravité élevée et probabilité importante}},
+\]
+où $s$ est le CVSS et $p$ le score EPSS. Le seuil de $0{,}50$ est un choix pour l'exemple. Il faudra le justifier ou le modifier à partir des données du notebook.
+\end{boxméthode}
+
+Pour savoir si l'on a bien regroupé les résultats, suivons les lignes de l'exemple~\ref{ex:csv} sur la figure~\ref{fig:tri}. On suppose ici que les deux catégories intéressent l'abonné.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+ \node[bloc=myblue,minimum width=30mm] (a) at (0,0) {\textbf{5 lignes}\\Tous produits};
+ \node[bloc=myblue,minimum width=30mm] (b) at (4.1,0) {\textbf{3 lignes}\\Atlas 2.1};
+ \node[bloc=mygreen,minimum width=29mm] (c) at (8.2,0) {\textbf{2 CVE}\\$X$ et $Y$};
+ \node[bloc=mygreen,minimum width=30mm] (d) at (12.3,0) {\textbf{1 courriel}\\Un abonné};
+ \draw[flux] (a)--(b);
+ \draw[flux] (b)--(c);
+ \draw[flux] (c)--(d);
+ \node[bloc=myred] (e) at (0,-1.85) {Boréal, 2 lignes écartées};
+ \node[font=\small,align=center] at (8.2,-1.85) {$X$ renvoie à $A$ et $B$\\$Y$ renvoie à $A$};
+ \draw[flux,myred] (a)--(e);
+ \draw[densely dashed,mygreen,thick] (c.south) -- ++(0,-0.65);
+\end{tikzpicture}
+\caption{Sélection pour Atlas 2.1 et regroupement des références avant l'envoi.}
+\label{fig:tri}
+\end{figure}
+
+\subsection{Que doit contenir le courriel ?}
+
+\begin{boxex}{Aperçu produit par \texttt{notifications.py}}
+\textbf{Objet.} Deux vulnérabilités signalées pour Atlas 2.1.
+
+\textbf{CVE $X$.} Gravité critique, CVSS de $9{,}8$. Versions 2.0 et 2.1 concernées. Voir l'avis $A$ et l'alerte $B$.
+
+\textbf{CVE $Y$.} Gravité élevée, CVSS de $7{,}5$. La version 2.1 est concernée. L'EPSS est de $62\,\%$ à la date du relevé. Voir l'avis $A$.
+\end{boxex}
+
+Dans le véritable message, on remplacera les lettres par les identifiants et les liens complets. On indiquera la date du score. Si la sélection est vide, aucun message ne sera préparé. Si l'EPSS manque, une CVE critique reste sélectionnée. Pour une CVE de gravité élevée, la seconde condition reste alors à vérifier.
+
+\begin{remarque}[Attention]
+On testera d'abord l'aperçu sans connexion. Pour l'envoi, on lira les paramètres SMTP et les identifiants depuis l'environnement. Aucun mot de passe ne figurera dans le code, le dépôt, le notebook ou la vidéo.
+\end{remarque}
+
+\newpage
+\section{Travailler à trois et vérifier le programme}\label{sec:tests}
+
+\subsection{Comment avancer sur plusieurs fichiers à la fois ?}
+
+Supposons que la personne chargée de \texttt{consolidation.py} soit prête, alors que \texttt{mitre.py} ne fonctionne pas encore. Peut-elle commencer ? Oui, si le groupe s'est mis d'accord sur ce que doit contenir la réponse pour $X$. Le tableau de l'exemple~\ref{ex:csv} fournit même le résultat à retrouver.
+
+\begin{boxméthode}{Se mettre d'accord avant de se répartir les fichiers}
+\begin{enumerate}
+ \item Écrire ensemble sur une feuille les trois couples bulletin--CVE et les deux fiches fictives. Préciser le type de chaque information, en particulier la liste de produits et les valeurs manquantes.
+ \item Une première personne traite les bulletins et les couples. Une deuxième prépare les fiches MITRE et FIRST. Une troisième construit le tableau à partir des réponses fictives, puis commence le notebook.
+ \item Remplacer une à une les réponses fictives par les sorties des modules. À chaque changement, refaire les contrôles ci-dessous. Préparer ensemble les règles d'alerte et la démonstration.
+ \item Inverser les rôles pour la relecture. Chaque personne explique une fonction qu'elle n'a pas écrite, puis prévoit le résultat d'un test avant son exécution.
+\end{enumerate}
+\end{boxméthode}
+
+\textbf{Dans le même dossier de VS Code.} On enregistre ses modifications avant de passer la main. Si deux personnes interviennent sur la même fonction, on termine d'abord l'une des modifications puis on relit le fichier. Sur des postes différents, on peut travailler sur des branches Git séparées et relire les changements avant leur intégration à la branche commune.
+
+\subsection{Quels scénarios écrire dans les tests ?}
+
+On préparera les cas suivants dans \texttt{tests/test\_projet.py}. Chaque ligne décrit une expérience indépendante. On repart à chaque fois du jeu de données initial et on remplace le service d'envoi par un aperçu local.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={X[1.2,l] X[1.65,l]}}
+Modification de l'exemple & Résultat attendu \\
+On répète $X$ dans le texte de $A$. & Trois couples, deux CVE et cinq lignes, comme au départ. \\
+On ajoute un avis sans CVE. & Trois bulletins recensés et toujours cinq lignes dans le CSV. \\
+Le score EPSS de $X$ manque. & Les quatre lignes de $X$ restent présentes. Le critère de gravité critique s'applique encore. \\
+La fiche de $Y$ ne précise aucun produit. & Le couple $(A,Y)$ reste dans le tableau. La correspondance avec Atlas est à vérifier. \\
+L'abonné utilise Atlas 2.0. & Seule $X$ est retenue. Le courriel cite les deux bulletins. \\
+L'abonné suit un autre produit. & La sélection est vide et aucun envoi n'est demandé. \\
+\end{tableau}
+\end{center}
+
+\begin{remarque}[Attention]
+Si la lecture d'une source échoue, le bilan précisera quelle partie de la collecte est incomplète. Une exécution interrompue ne doit pas conduire à annoncer à l'abonné qu'aucune vulnérabilité ne le concerne.
+\end{remarque}
+
+\newpage
+\section{Préparer la remise et la revue de code}\label{sec:rendu}
+
+\subsection{Que doit pouvoir refaire le correcteur ?}
+
+Le correcteur ouvre le dossier sur un autre ordinateur. Pourra-t-il lire le CSV, reproduire nos graphiques et vérifier le contenu d'une notification sans connaître notre arborescence personnelle ? C'est dans cette situation qu'il faut se placer pour écrire le \texttt{README.md}.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={X[1,l] X[2.25,l]}}
+Élément du rendu & Dernière vérification \\
+Programme Python et documentation & Indiquer la version de Python testée, les dépendances dans \texttt{requirements.txt}, le lancement de \texttt{main.py}, le choix des sources et le réglage de la messagerie. \\
+Fichier CSV & Fournir les données consolidées et enrichies. Expliquer le sens d'une ligne, la date de collecte et la convention pour les valeurs manquantes. \\
+Notebook et export HTML & Charger le CSV produit, explorer les colonnes, montrer des figures variées et commenter les résultats. Vérifier la lisibilité des deux formats. \\
+Vidéo de trois minutes & Préparer une capture annotée, sans piste audio. Masquer les identifiants, les chemins personnels et les notifications du bureau. \\
+\end{tableau}
+\end{center}
+
+\begin{boxméthode}{Répartir les trois minutes de démonstration}
+\begin{itemize}
+ \item \textbf{De 0 à 35 secondes.} Montrer le choix de la source, le lancement et un bulletin.
+ \item \textbf{De 35 à 80 secondes.} Suivre une CVE jusque dans les fiches enrichies, puis retrouver ses lignes dans le CSV.
+ \item \textbf{De 80 à 135 secondes.} Présenter deux graphiques et justifier le choix d'un seuil.
+ \item \textbf{De 135 à 180 secondes.} Changer le produit suivi, comparer les sélections et montrer le courriel de test en masquant les coordonnées.
+\end{itemize}
+\end{boxméthode}
+
+\subsection{Quelles échéances retenir ?}
+
+Le sujet, publié le 8 décembre 2026, prévoit un trinôme du même groupe de TD. La composition de l'équipe est communiquée au professeur par fichier Excel au début du TD7-2. Le binôme est réservé aux contraintes d'effectif. Les groupes de quatre et le travail individuel sont exclus.
+
+\textbf{Avant le TD9.} Déposer les quatre éléments anonymes. Vérifier aussi les noms de fichiers, les sorties des cellules, les propriétés des documents et les chemins visibles à l'écran. Le jour de la présentation, remettre au professeur une feuille séparée avec les noms et la part de travail de chacun.
+
+\textbf{Au TD9.} Chaque membre peut être interrogé sur l'ensemble du programme. La note du professeur compte pour $80\,\%$. On doit pouvoir expliquer la gestion des erreurs, la qualité des données, les analyses et les critères de personnalisation.
+
+\textbf{Du 16 janvier 2027 à 8 h au 25 janvier 2027 à 23 h.} Chacun évalue les travaux de quatre trinômes. Cette évaluation compte pour $20\,\%$. L'énoncé prévoit des pénalités en cas de participation absente ou fictive.
+
+\begin{remarque}
+Le recours à Django est facultatif. On pourra l'envisager une fois les quatre livrables vérifiés. Ce guide sert à préparer le travail du groupe et reste distinct du dossier à rendre.
+\end{remarque}
+
+\newpage
+\section{Résumé}\label{sec:resume}
+
+\subsection{Dans quel ordre ouvre-t-on les fichiers ?}
+
+On complétera \texttt{main.py} et les tests tout au long du projet. Les modules ci-dessous sont rangés dans \texttt{modules/}, à l'exception de \texttt{config.py} et du notebook qui se trouvent à la racine.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={c l X[1,l]}}
+Section & Fichier à ouvrir & Ce que l'on doit savoir vérifier \\
+\ref{sec:orga} & \texttt{config.py} & On peut sélectionner les fichiers locaux ou les accès en ligne. \\
+\ref{sec:collecte} & \texttt{acces\_donnees.py} & Une source valide est lue. Une erreur de lecture est identifiable. \\
+\ref{sec:collecte} & \texttt{bulletins.py} & Les avis et les alertes suivent le même format. \\
+\ref{sec:extraction} & \texttt{extraction\_cve.py} & Trois couples relient deux publications à deux CVE. \\
+\ref{sec:enrichir} & \texttt{mitre.py} & Une fiche conserve ses produits, leurs versions, la gravité et les faiblesses décrites. \\
+\ref{sec:enrichir} & \texttt{epss.py} & On sait distinguer un score nul d'un score inconnu et dater la mesure. \\
+\ref{sec:csv} & \texttt{consolidation.py} & Les cinq lignes attendues subsistent après export et relecture. \\
+\ref{sec:analyse} & \texttt{analyse.ipynb} & La moyenne par CVE vaut $8{,}65$. On sait expliquer l'écart avec $9{,}34$. \\
+\ref{sec:alertes} & \texttt{alertes.py} & Atlas 2.1 donne deux CVE et Atlas 2.0 une seule avec la règle d'essai. \\
+\ref{sec:alertes} & \texttt{notifications.py} & Un abonné reçoit au plus un message récapitulatif lors de ce traitement. \\
+\end{tableau}
+\end{center}
+
+\subsection{Quelle question se poser en cas de résultat inattendu ?}
+
+\begin{boxrappel}{Ce que l'on compte}
+\begin{itemize}
+ \item Pour dénombrer les publications, on compte les identifiants de bulletin dans le bilan de collecte.
+ \item Pour comparer la gravité des failles, on compte chaque CVE une fois à version de score et date d'observation fixées.
+ \item Pour classer les produits, on retient les couples formés d'un produit identifié avec son éditeur et d'une CVE.
+ \item Pour préparer un courriel, on part des produits de l'abonné, puis on regroupe les renseignements par CVE en conservant les liens utiles.
+\end{itemize}
+\end{boxrappel}
+
+\textbf{Pour démarrer.} Ouvrir \texttt{config.py} et choisir la source du premier bulletin. Une fois son contenu accessible, relire la méthode de la section~\ref{sec:orga}. On pourra passer à l'extraction quand on saura expliquer d'où vient chacun des champs affichés.
+
+\textbf{Pour préparer l'oral.} Choisir une ligne du CSV, retrouver la publication qui la justifie et refaire le chemin jusqu'au courriel. Changer ensuite la version du logiciel suivi. Avant de relancer le programme, prévoir ce qui doit changer dans la sélection et ce qui doit rester identique dans le CSV.
+
+\newpage
+\section{Exercices}\label{sec:exos}
+
+Pour chaque question, on reprend les données initiales de l'exemple~\ref{ex:depart}.
+
+\begin{boxexo}[label=exo:compter]{Un avis de plus}
+Un troisième bulletin $C$ mentionne deux fois $Y$. Combien de bulletins, de couples bulletin--CVE et de fiches distinctes doit-on obtenir ?
+\end{boxexo}
+\begin{solution}
+Seul le couple $(C,Y)$ s'ajoute à la figure~\ref{fig:dedup}. On a donc trois bulletins, quatre couples et toujours deux CVE. Les fiches de $X$ et $Y$ déjà en mémoire suffisent.
+\end{solution}
+
+\begin{boxexo}[label=exo:produit]{Un autre logiciel}
+La fiche de $X$ indique un troisième logiciel, Cèdre, touché dans quatre versions. Combien de lignes le CSV doit-il contenir ?
+\end{boxexo}
+\begin{solution}
+On ajoute une ligne pour $A$ et une pour $B$, chacune portant les quatre versions de Cèdre. Le fichier contient donc sept lignes, dont six concernent $X$.
+\end{solution}
+
+\begin{boxexo}[label=exo:manquant]{Une moyenne impossible à interpréter}
+L'EPSS de $Y$ est absent. Un étudiant le remplace par zéro et annonce un EPSS moyen de $2\,\%$. Quelle information peut-on réellement fournir ?
+\end{boxexo}
+\begin{solution}
+La seule mesure disponible est celle de $X$, soit $4\,\%$. La moyenne des valeurs observées vaut donc $4\,\%$ avec une couverture de $1/2$. La moyenne pour les deux CVE reste inconnue. La valeur $2\,\%$ repose sur une hypothèse que la fiche de $Y$ ne justifie pas.
+\end{solution}
+
+\begin{boxexo}[label=exo:seuil]{Une valeur exactement sur le seuil}
+Pour Atlas 2.1, on fixe le seuil EPSS de la seconde condition à $0{,}62$, puis à $0{,}63$. Quelles CVE figurent dans chacun des deux aperçus ?
+\end{boxexo}
+\begin{solution}
+À $0{,}62$, l'égalité est admise. $Y$ figure donc avec $X$ dans le message. À $0{,}63$, $Y$ disparaît. La gravité critique de $X$ suffit pour la retenir dans les deux cas.
+\end{solution}
+
+\begin{boxexo}[label=exo:ordre]{Dans quel ordre filtrer et regrouper ?}
+On garde la première ligne de chaque CVE de l'exemple~\ref{ex:csv}, puis on filtre sur Boréal. Quel résultat obtient-on ? Comment corriger le raisonnement ?
+\end{boxexo}
+\begin{solution}
+La première ligne de $X$ concerne Atlas, de même que celle de $Y$. Boréal disparaît. Il faut d'abord sélectionner les deux lignes de Boréal, puis réunir les deux mentions de $X$. L'abonné retrouve alors une vulnérabilité et les deux références $A$ et $B$. Un changement d'ordre des lignes du CSV doit donner le même message.
+\end{solution}
+\end{document}
+
