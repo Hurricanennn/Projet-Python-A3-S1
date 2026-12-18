@@ -1,0 +1,372 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage{cours-matheo}
+\fancyhead[R]{\small 18 décembre 2026}
+\fancyfoot[R]{\small Python - 2026 - 2027}
+% --- AJOUTS du document ---
+\fancyfoot[L]{} % AJOUT : neutraliser la signature personnelle du gabarit.
+\setcounter{tocdepth}{1} % AJOUT : conserver le plan des étapes sur une page.
+\tikzset{bloc/.style={draw=#1,fill=#1!5,thick,rounded corners=3pt,align=center,inner sep=6pt,font=\small},flux/.style={-{Stealth[length=2.2mm]},thick,myblue!80!black,shorten <=2pt,shorten >=2pt}} % AJOUT : conventions des schémas.
+
+
+\newcommand{\py}[1]{\texttt{\detokenize{#1}}} % AJOUT : noms de fonctions et chemins.
+\setlength{\emergencystretch}{2em} % AJOUT : conserver les noms de fonctions sur une seule ligne.
+\usepackage{hyperref}
+\begin{document}
+\thispagestyle{fancy}
+\chaptertitle{Projet Python}{Du bulletin ANSSI au courriel}
+\vspace{-0.9cm}
+\begin{center}
+    \textit{Comprendre et construire un outil de veille sur les vulnérabilités}
+\end{center}
+
+\medskip
+Une entreprise utilise plusieurs logiciels. Le CERT-FR publie de nouveaux bulletins. Comment savoir lesquels concernent les logiciels installés, quelles failles méritent une attention prioritaire et à qui transmettre l'information ?
+
+Notre programme doit répondre à ces trois questions. On partira des publications de l'Agence nationale de la sécurité des systèmes d'information (ANSSI). On les complétera avec les renseignements de MITRE et de FIRST. On construira ensuite un tableau permettant d'analyser les résultats et de préparer un courriel adapté à chaque abonné.
+
+\begin{boxdef}{Bulletin, vulnérabilité et produit}
+Un \textbf{avis} du CERT-FR décrit des vulnérabilités et les moyens d'y remédier. Une \textbf{alerte} attire l'attention sur une situation qui demande une intervention rapide. Tous deux sont des bulletins.
+
+Un \textbf{identifiant CVE} est la référence commune d'une vulnérabilité. Il permet de rapprocher les informations présentes dans plusieurs sources. Un même bulletin peut citer plusieurs CVE et une même CVE peut concerner plusieurs produits.
+\end{boxdef}
+
+On comprend alors pourquoi on doit conserver plusieurs identifiants. Pour dénombrer les publications, on utilise la référence du bulletin. Pour compter les vulnérabilités, on utilise la CVE. Pour prévenir un abonné, on regarde en plus l'éditeur, le logiciel et sa version.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Information & Question à laquelle elle permet de répondre \\
+CWE & Quelle est la nature de la faiblesse décrite ? \\
+CVSS & Quelle est sa gravité technique sur une échelle de 0 à 10 ? \\
+EPSS & À la date du relevé, quelle est la probabilité estimée d'une exploitation dans les 30 jours suivants ? \\
+Produit et versions & L'installation suivie est-elle concernée par cette publication ? \\
+\end{tableau}
+\end{center}
+
+La gravité et la probabilité d'exploitation peuvent conduire à des classements différents. On étudiera les deux indicateurs dans le notebook avant de choisir nos règles d'alerte. Les définitions de référence sont données par FIRST dans le \href{https://www.first.org/cvss/v3.1/specification-document}{standard CVSS 3.1} et la \href{https://www.first.org/epss/}{présentation d'EPSS}.
+
+\begin{boxméthode}{Comment avancer à trois ?}
+Chacun possède son propre guide. Les trois premières pages sont communes. À partir de la page 4, chaque membre retrouve ses fichiers, l'ordre des opérations et les résultats à communiquer. Pour commencer, chacun peut travailler sur ses fonctions de lecture ou de transformation sans attendre que le programme complet existe.
+\end{boxméthode}
+\vfill
+{\small\textit{Document interne du trinôme.} D'après le sujet « Analyse des avis et alertes ANSSI avec enrichissement des CVE », publié le 8 décembre 2026. Conserver les guides nominatifs hors du rendu anonyme.\par}
+
+\newpage
+\section{Comment les fichiers travaillent-ils ensemble ?}\label{commun:arch}
+Un \textbf{module} est ici un fichier Python qui regroupe des fonctions liées à une même tâche. Le fichier \py{main.py} les appelle et transmet leurs résultats à l'étape suivante. La figure~\ref{fig:ensemble} donne le trajet des données pendant une exécution.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+ \node[bloc=myblue,minimum width=48mm] (local) at (-3.55,0) {\textbf{Fichiers locaux}\\Dossier \texttt{donnees/}};
+ \node[bloc=myblue,minimum width=48mm] (web) at (3.55,0) {\textbf{Accès en ligne}\\Flux RSS et API};
+ \node[bloc=myblue,minimum width=74mm] (ac) at (0,-1.6) {\texttt{config.py} et \texttt{acces\_donnees.py}};
+ \node[bloc=myblue,minimum width=74mm] (id) at (0,-2.95) {\texttt{bulletins.py} et \texttt{extraction\_cve.py}};
+ \node[bloc=myred,minimum width=48mm] (mi) at (-3.55,-4.55) {\texttt{mitre.py}\\Gravité et produits};
+ \node[bloc=myred,minimum width=48mm] (ep) at (3.55,-4.55) {\texttt{epss.py}\\Probabilité et date};
+ \node[bloc=mygreen,minimum width=74mm] (csv) at (0,-6.25) {\texttt{consolidation.py}\\Tableau pandas et fichier CSV};
+ \node[bloc=mygreen,minimum width=58mm] (nb) at (-3.55,-8) {\texttt{analyse.ipynb}\\Graphiques et interprétation};
+ \node[bloc=mygreen,minimum width=58mm] (msg) at (3.55,-8) {\texttt{alertes.py} et \texttt{notifications.py}\\Sélection et envoi};
+ \foreach \u/\v in {local/ac,web/ac,ac/id,id/mi,id/ep,mi/csv,ep/csv,csv/nb,csv/msg}
+   \draw[flux] (\u) -- (\v);
+\end{tikzpicture}
+\caption{Les deux utilisations du tableau. Le notebook peut relire le CSV à tout moment.}
+\label{fig:ensemble}
+\end{figure}
+
+\textbf{La lecture.} Un flux RSS fournit une liste de publications et de liens. Un document JSON contient des données structurées que Python transforme notamment en listes et en dictionnaires. Une API permet de demander des informations à un service. On doit pouvoir lire des copies locales ou accéder aux publications en ligne.
+
+\textbf{L'enrichissement.} On sépare les couples bulletin--CVE de la liste des CVE distinctes. Les couples conservent l'origine de l'information. La seconde liste permet d'interroger chaque source une seule fois par CVE au cours d'une exécution.
+
+\textbf{La consolidation.} On construit un DataFrame, c'est-à-dire un tableau pandas. Chaque ligne décrit un bulletin, une CVE et un produit identifié avec son éditeur. On conserve les différentes versions d'un même produit dans une seule cellule.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Responsable & Fichiers dont cette personne assure les modifications \\
+Emma & \py{bulletins.py}, \py{mitre.py} et \py{analyse.ipynb}. \\
+Raphaël & \py{extraction_cve.py}, \py{epss.py}, \py{alertes.py}, \py{notifications.py} et \py{tests/test_projet.py}. \\
+Mathéo & \py{config.py}, \py{acces_donnees.py}, \py{consolidation.py}, \py{main.py}, \py{requirements.txt} et les deux README. \\
+\end{tableau}
+\end{center}
+
+Les modules de traitement se trouvent dans \py{modules/}. Les fichiers \py{main.py}, \py{config.py} et le notebook se trouvent à la racine. On garde \py{modules/__init__.py} sans traitement afin que l'import d'un module ne déclenche ni téléchargement ni envoi.
+
+\newpage
+\section{Quelles données se transmet-on ?}\label{commun:formats}
+On fixe les clés avant de travailler séparément. Deux fonctions peuvent être correctes isolément et ne pas fonctionner ensemble si l'une écrit une clé différente de celle que l'autre lit. Les noms ci-dessous sont identiques dans les trois guides.
+
+\subsection{Du bulletin à la fiche enrichie}
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Objet Python & Structure retenue \\
+\py{doc} & Dictionnaire brut issu d'un fichier JSON ou d'une réponse en ligne. On conserve ses clés d'origine. \\
+\py{bulletin} & Dictionnaire à sept clés. Les six champs \py{id_anssi}, \py{type_bulletin}, \py{titre}, \py{date_publication}, \py{resume}, \py{lien} décrivent le bulletin. \py{detail} contient le dictionnaire brut. \\
+\py{bulletins} & Liste des bulletins normalisés. Le type est \py{"Avis"} ou \py{"Alerte"}. \\
+\py{liens} et \py{ids} & Liste triée des couples distincts \py{(id_anssi, cve)} et liste triée des identifiants CVE distincts. \\
+\py{produit} & Dictionnaire avec \py{editeur}, \py{produit} et \py{versions}. Les deux premiers champs sont du texte. Le dernier est une liste de chaînes. \\
+\py{fiche} & Dictionnaire avec \py{description}, \py{cwe}, \py{cvss}, \py{version_cvss}, \py{gravite}, \py{produits} issus de MITRE, puis \py{epss} et \py{date_epss} issus de FIRST. \py{produits} est une liste de dictionnaires. \\
+\py{fiches} & Dictionnaire dont chaque clé est un identifiant CVE et chaque valeur la fiche enrichie correspondante. \\
+\end{tableau}
+\end{center}
+
+\subsection{Du tableau au destinataire}
+
+\textbf{Les dix-sept colonnes du CSV.} On conserve les six champs descriptifs du bulletin, la clé \py{cve}, les sept champs de la fiche autres que \py{produits}, puis les trois champs du produit. On réunit les versions dans une chaîne avec la barre verticale \verb+|+. On utilise le même séparateur pour plusieurs CWE distincts.
+
+\textbf{Les dates et les absences.} Les dates sont au format année-mois-jour. Les scores sont des nombres. Les versions restent du texte. Une valeur inconnue est représentée par \py{None} en Python, puis par une valeur manquante dans pandas. Une collection sans élément est vide. Une lecture qui échoue doit être signalée séparément.
+
+\textbf{Les alertes.} Un \py{abonnement} est un dictionnaire avec \py{editeur}, \py{produit}, \py{version} et \py{destinataire}. Une \py{selection} est un dictionnaire qui associe à chaque CVE retenue la liste de ses lignes pour cet abonné. L'adresse du destinataire reste hors du CSV.
+
+\begin{remarque}[Attention]
+Les données réelles peuvent manquer au départ. Pour avancer, chacun vérifie sa fonction directement avec une entrée du type indiqué sur cette page, préparée en mémoire. La vérification sur les fichiers réels vient ensuite. On transmet aux autres le fichier modifié, le nom de la fonction et le résultat du contrôle.
+\end{remarque}
+
+\newpage
+\fancyhead[L]{\small Projet Python \enspace / \enspace Mathéo}
+\chaptertitle{Guide de travail}{Mathéo}
+\vspace{-0.9cm}
+\begin{center}\textit{Organiser les accès, construire le tableau et réunir les modules}\end{center}
+\medskip
+Ton travail consiste à faire circuler les données sans perdre leur origine. Tu définis où elles sont lues, puis tu assembles les résultats d'Emma et de Raphaël. C'est dans ton programme principal que le groupe pourra vérifier à quelle étape un résultat change.
+
+\renewcommand{\contentsname}{Parcours de Mathéo}
+{\hypersetup{linkcolor=black}\tableofcontents}
+
+\begin{boxméthode}{Aujourd'hui}
+Ouvrir \py{config.py}, \py{modules/acces_donnees.py} et \py{main.py}. Préparer les chemins, lister les fichiers et lire un document. Choisir un document de travail local. Si les dossiers sont vides, utiliser un fichier temporaire au format JSON pour contrôler la lecture. Il n'est pas nécessaire de disposer du lecteur de bulletins ni du module d'extraction des CVE.
+\end{boxméthode}
+
+La figure~\ref{fig:perso} indique comment tes fonctions interviennent dans le programme.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\node[bloc=myblue,minimum width=43mm,minimum height=14mm] (a) at (0,0) {Lecture\\Fichiers ou API};
+\node[bloc=mygreen,minimum width=48mm,minimum height=14mm] (b) at (5.5,0) {Mathéo\\Programme principal};
+\node[bloc=myblue,minimum width=43mm,minimum height=14mm] (c) at (11,0) {Tableau et CSV\\Analyse et alertes};
+\draw[flux] (a)--(b);
+\draw[flux] (b)--(c);
+\end{tikzpicture}
+\caption{Le programme principal rassemble les données puis distribue le tableau.}
+\label{fig:perso}
+\end{figure}
+
+\textbf{Quand s'arrêter pour cette séance ?} Tu sais lire un document. Dès que les fonctions des deux autres sont disponibles, tu relies la collecte à l'indexation. Vérifie que le nombre de couples et le nombre de CVE distinctes sont cohérents avec les sources. L'enrichissement viendra ensuite.
+
+\newpage
+\section{Mathéo — ce que tu peux commencer et ce que tu dois attendre}
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={X[1,l] X[1.75,l] X[1.35,l]}}
+Travail & Condition de départ & Résultat transmis \\
+Accès local & \textbf{Dès maintenant.} Il suffit d'un dossier et d'un document JSON de travail. & Fonctions de lecture et chemins pour Emma. \\
+Premier assemblage & \textbf{Attendre Emma} pour la collecte, puis \textbf{Raphaël} pour l'indexation. Tu peux vérifier la liste avant de recevoir l'extraction. & Liste de bulletins, couples et CVE distinctes. \\
+Lecture des fiches et accès réseau & \textbf{Indépendants.} À la séance suivante, préparer le choix des sources et le téléchargement. & Accès aux fiches pour les deux membres et lecture des flux pour Emma. \\
+Enrichissement & \textbf{Attendre Emma et Raphaël.} Il faut les CVE distinctes et les fonctions d'extraction MITRE et FIRST. & Une fiche par CVE et un bilan des données manquantes. \\
+Export du CSV & \textbf{Attendre l'enrichissement vérifié.} Préparer les colonnes dès maintenant, puis contrôler la table complète une fois les fiches réunies. & CSV pour Emma, tests de relecture pour Raphaël. \\
+Notifications & \textbf{Attendre Emma} pour les critères, puis \textbf{Raphaël} pour la sélection et la composition des courriels. & Aperçu fonctionnel, puis contrôle de l'envoi séparé. \\
+\end{tableau}
+\end{center}
+
+\begin{boxméthode}{Pendant une attente}
+Préparer les contrôles de chemins, le traitement des erreurs, le bilan de collecte et la documentation. Si l'analyse est en cours, vérifier l'installation depuis un environnement propre et la relecture du CSV. Le fonctionnement du notebook ne doit pas dépendre du filtre d'alerte.
+\end{boxméthode}
+
+\textbf{Pourquoi remettre le CSV avant de brancher les notifications ?} Emma a besoin du tableau pour étudier les distributions. Raphaël attend les critères qui en découlent. Si le programme exige le filtre dès son lancement, le groupe ne peut plus produire le fichier dont il a besoin pour écrire ce filtre. La collecte et l'export doivent donc être utilisables séparément.
+
+\begin{remarque}[Attention]
+Ajouter les imports au fur et à mesure des livraisons. Une fonction absente au moment de l'import peut bloquer tout le programme avant que le premier traitement commence.
+\end{remarque}
+
+\newpage
+\section{config.py — centraliser les réglages du projet}
+
+\textbf{Dès maintenant.} Ouvrir dans VS Code le dossier qui contient directement \py{main.py}. Vérifier que le terminal et l'éditeur emploient le même interpréteur Python. Le rôle de \py{config.py} est de fournir des valeurs communes. La lecture des bulletins et les appels réseau resteront dans les modules.
+
+\subsection{Préparer l'environnement et les chemins}
+
+Le module standard \py{venv} permet de créer un environnement Python propre au projet. Choisir cet environnement dans VS Code, puis utiliser le même noyau dans Jupyter. Dans \py{requirements.txt}, inscrire une dépendance externe par ligne. Relever les versions avec lesquelles le groupe a testé le programme.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Dépendances & Rôle \\
+\py{requests}, \py{feedparser} & Accéder aux URL et lire les entrées RSS. \\
+\py{pandas}, \py{matplotlib} & Consolider les résultats et les représenter. \\
+\py{jupyter}, \py{ipykernel}, \py{nbconvert} & Exécuter le notebook et l'exporter en HTML. \\
+\end{tableau}
+\end{center}
+
+Dans \py{config.py}, la classe \py{Path} de \py{pathlib} représente les chemins. Partir de la variable \py{__file__}, qui désigne le fichier courant. La méthode \py{resolve()} donne son chemin absolu. La propriété \py{parent} désigne alors la racine du projet. Utiliser l'opérateur de composition des chemins pour descendre dans les sous-dossiers.
+
+\begin{boxméthode}{Définir les constantes communes}
+\begin{enumerate}
+\item Définir \py{RACINE}, puis \py{DONNEES} pour le dossier \py{donnees/}. Prévoir les quatre répertoires \py{avis/}, \py{alertes/}, \py{mitre/} et \py{first/}. Les créer si nécessaire avec \py{Path.mkdir}. Un dossier vide peut manquer après un clonage Git.
+\item Définir \py{MODE} avec les deux valeurs \py{"local"} et \py{"web"}. \py{SOURCE} désigne le répertoire à lire en local. Pour les tests, le remplacer temporairement par un dossier isolé. \py{SORTIE} indique le chemin de \py{donnees/vulnerabilites.csv}.
+\item Définir \py{DELAI} pour espacer les requêtes et \py{TIMEOUT} pour limiter l'attente de réponse. Le sujet suggère deux secondes entre demandes.
+\item Conserver \py{ENVOI} désactivé. Les seuils définitifs et les abonnements viendront après l'analyse. Le module \py{os} permet de lire des paramètres privés avec \py{os.getenv} sans les écrire dans les sources.
+\end{enumerate}
+\end{boxméthode}
+
+\textbf{À transmettre.} Donner aux deux autres membres la hiérarchie attendue, les noms de dossiers et la méthode d'installation. Dans \py{donnees/README.md}, préciser ce que chaque répertoire contient et où trouver le CSV produit.
+
+\newpage
+\section{acces\_donnees.py — construire les lecteurs locaux}
+
+\textbf{Sans attente.} Commencer par une fonction capable de lire un seul fichier, puis ajouter l'énumération des fichiers. On sépare les deux opérations pour retrouver facilement le document qui a provoqué une erreur.
+
+\subsection{Écrire \py{lire_json(chemin)}}
+
+Le paramètre est un objet \py{Path}. La sortie attendue est un dictionnaire. La méthode \py{Path.open} ouvre le fichier en lecture avec l'encodage UTF-8. Utiliser un bloc \py{with} afin que le fichier soit refermé même si la lecture échoue.
+
+La fonction \py{json.load} transforme le contenu d'un fichier ouvert en objet Python. Elle tient compte des accolades, des listes et des niveaux d'imbrication. Lire le document entier. Une boucle sur ses lignes ne permettrait pas de retrouver directement les champs d'une fiche.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Situation & Traitement attendu \\
+Fichier absent & Identifier le chemin avec \py{FileNotFoundError}. Le signaler à la fonction appelante. \\
+Lecture impossible & Intercepter les erreurs d'accès pertinentes de la famille \py{OSError}. \\
+Document illisible & Distinguer une erreur d'encodage d'un JSON invalide. \py{json.JSONDecodeError} donne une position dans le fichier. \\
+Structure inattendue & Vérifier le type de la racine avec \py{isinstance}. Renvoyer un dictionnaire seulement lorsque la structure convient. \\
+\end{tableau}
+\end{center}
+
+\subsection{Écrire \py{lister_fichiers(dossier)}}
+
+\begin{boxméthode}{Faire porter la boucle sur les chemins}
+\begin{enumerate}
+\item Vérifier le répertoire avec \py{Path.is_dir}. Distinguer un dossier inexistant d'un dossier existant sans fichier.
+\item Créer une liste vide. La méthode \py{Path.iterdir()} fournit les entrées du répertoire. Les trier avec \py{sorted} pour obtenir un ordre stable.
+\item Pour chaque entrée, vérifier \py{is_file()}. Écarter les noms cachés et les documents étrangers à la collecte. Accepter les fichiers JSON et les fiches sans extension du professeur.
+\item Placer les chemins retenus dans la liste avec \py{append}. Renvoyer cette liste une fois la boucle terminée.
+\end{enumerate}
+\end{boxméthode}
+
+\textbf{Contrôle et transmission à Emma.} Vérifier qu'un répertoire vide donne une liste vide, que les sous-dossiers sont exclus et qu'un document correctement formé donne un dictionnaire. Communiquer ces deux fonctions, le chemin du répertoire des données et la liste des exceptions à traiter.
+
+\textbf{Dans \py{main.py}.} Créer la fonction \py{main()} et réserver son lancement à l'exécution directe du fichier grâce au contrôle de \py{__name__}. Importer le module pour le tester ne doit pas déclencher une collecte.
+
+\newpage
+\section{main.py — réaliser la première intégration}
+\textbf{Attendre Emma pour la première étape.} Une fois \py{charger_bulletins} disponible, commencer par le mode local. Cette partie donne déjà un résultat utile si Raphaël n'a pas encore livré l'indexation.
+
+\subsection{Écrire \py{collecter()}}
+
+La fonction sélectionne le bon lecteur d'après \py{config.MODE}. En local, transmettre \py{SOURCE} à la fonction d'Emma. Elle parcourt les répertoires des avis et des alertes. Récupérer sa liste, contrôler les sept clés de chaque dictionnaire et vérifier que chaque référence désigne le bulletin attendu.
+
+Créer un bilan séparé de la future table de vulnérabilités. Y conserver le nombre de bulletins lus de chaque type, les erreurs, les fiches sans référence et les bulletins pour lesquels aucune CVE n'est signalée. La classe \py{Counter} de \py{collections} compte les occurrences de valeurs. Elle permet de comparer le nombre de publications de chaque type.
+
+\begin{remarque}
+Une liste vide peut indiquer qu'un répertoire est vide. En revanche, si les documents n'ont pas pu être décodés, l'absence de résultat traduit un échec. Conserver cette distinction jusqu'à l'affichage du bilan.
+\end{remarque}
+
+\subsection{Intégrer \py{indexer_cves(bulletins)}}
+
+\textbf{Attendre Raphaël.} Lui demander confirmation que sa fonction renvoie les couples puis les identifiants. Dans \py{main()}, conserver la liste de bulletins, appeler l'indexation et récupérer séparément \py{liens} et \py{ids}.
+
+\begin{boxméthode}{Valider la première exécution en groupe}
+\begin{enumerate}
+\item Parcourir les bulletins et contrôler leur référence, leur type, leur titre, leur date lorsqu'elle est connue et leur lien.
+\item Examiner chaque couple et vérifier que sa référence appartient à la liste de départ. Le type \py{set} permet de construire un ensemble pour les contrôles d'appartenance.
+\item Construire l'ensemble des seconds éléments des couples et le comparer à l'ensemble des identifiants. Les deux ensembles doivent être égaux.
+\item Vérifier qu'une répétition dans une fiche ne produit pas de doublon et qu'une même CVE mentionnée par plusieurs publications garde toutes ses références.
+\end{enumerate}
+\end{boxméthode}
+
+\textbf{Arrêt prévu aujourd'hui.} Lorsque les contrôles passent, noter les effectifs et les éventuels fichiers à reprendre. Le groupe dispose de la collecte et de l'indexation. La suite commencera par la lecture des fiches complémentaires.
+
+\textbf{Si un module manque.} Ne pas changer son interface pour contourner l'attente. Tester la partie déjà disponible et reporter le premier appel concerné. Préparer le README et les contrôles de chemins pendant ce temps.
+
+\newpage
+\section{Enrichir les CVE et gérer les accès en ligne}
+\subsection{Préparer \py{charger_fiche(source, cve)}}
+
+\textbf{Sans attendre les deux lecteurs spécialisés.} Dans \py{acces_donnees.py}, accepter les sources \py{"mitre"} et \py{"first"}. En mode local, choisir le dossier correspondant et rechercher le nom de la CVE avec ou sans extension JSON. Utiliser \py{Path.is_file} puis \py{lire_json}. Si aucune fiche ne correspond, signaler la référence et la source concernées.
+
+\subsection{Rassembler les requêtes dans \py{telecharger(url)}}
+
+Dans \py{config.py}, regrouper les URL des \href{https://www.cert.ssi.gouv.fr/avis/feed/}{avis} et des \href{https://www.cert.ssi.gouv.fr/alerte/feed/}{alertes} sous les noms \py{AVIS} et \py{ALERTES}. Préparer également les adresses de MITRE et de FIRST. Le tableau précise où placer l'identifiant.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Source & Construction de la demande \\
+MITRE & Ajouter la CVE à la fin de \url{https://cveawg.mitre.org/api/cve/}. \\
+FIRST & Transmettre la CVE dans le paramètre de requête \py{cve} de \url{https://api.first.org/data/v1/epss}. \\
+\end{tableau}
+\end{center}
+
+\py{time.sleep} suspend l'exécution entre les demandes. \py{requests.get} récupère une réponse en appliquant le délai d'attente choisi. \py{raise_for_status()} signale un statut HTTP d'erreur. Renvoyer la réponse vérifiée. Le lecteur de flux d'Emma utilisera son contenu binaire. Pour une fiche, la méthode \py{json()} décode la réponse.
+
+\textbf{À transmettre à Emma.} Dès que le téléchargement et les URL sont prêts, elle peut écrire \py{lire_flux}. Attendre son retour avant de terminer le mode web dans \py{collecter}. Appeler le lecteur pour les avis puis les alertes et réunir les listes avec \py{extend}.
+
+\subsection{Écrire \py{enrichir(ids)} dans \py{main.py}}
+
+\textbf{Attendre les trois résultats.} Raphaël fournit les identifiants et \py{extraire_epss}. Emma fournit \py{extraire_mitre}. La lecture locale suffit pour cette étape.
+
+\begin{boxméthode}{Une seule boucle sur les CVE distinctes}
+\begin{enumerate}
+\item Créer le dictionnaire \py{fiches}. Pour chaque identifiant, charger la fiche MITRE et appeler la fonction \py{extraire_mitre} d'Emma sur son contenu. Conserver les six champs renvoyés.
+\item Charger la réponse FIRST. Donner à \py{extraire_epss} le contenu et l'identifiant. Ajouter le score et sa date au dictionnaire de la CVE.
+\item Traiter les erreurs de chaque source séparément. Si un service échoue, garder les données de l'autre. Conserver toutes les clés et renseigner les absences selon la page 3.
+\item Associer la fiche à son identifiant et renvoyer le dictionnaire complet après la boucle. Comparer les clés obtenues aux identifiants attendus.
+\end{enumerate}
+\end{boxméthode}
+
+\newpage
+\section{consolidation.py — produire le CSV exploitable}
+\textbf{Attendre les fiches enrichies pour l'intégration.} Les dix-sept colonnes sont fixées page 3. On peut préparer leur liste avant de recevoir les données. Le premier export destiné au groupe doit être contrôlé sur les résultats des deux lecteurs.
+
+\subsection{Définir \py{former_ligne(bulletin, cve, fiche, produit)}}
+
+Construire un dictionnaire neuf à chaque appel. Copier les six champs descriptifs du bulletin, l'identifiant CVE et les sept champs descriptifs de la fiche. Ajouter l'éditeur, le nom du produit et les versions réunies avec \py{str.join}. Écarter le détail JSON et la liste imbriquée des produits. La sortie ne contient que des champs simples.
+
+\subsection{Écrire \py{construire_tableau(bulletins, liens, fiches)}}
+
+\begin{boxméthode}{Pourquoi deux boucles ?}
+\begin{enumerate}
+\item Indexer les bulletins par \py{id_anssi} dans un dictionnaire après contrôle des références répétées. On peut ainsi retrouver un titre directement, sans reparcourir toutes les publications.
+\item Créer une liste de lignes. La première boucle parcourt les couples bulletin--CVE. Retrouver le bulletin dans l'index et la fiche dans \py{fiches}.
+\item La seconde boucle parcourt les produits de la fiche. Pour chaque produit distinct, appeler \py{former_ligne} et ajouter le résultat à la liste. Si aucun produit n'est renseigné, produire une ligne avec les champs du produit manquants afin de conserver le couple.
+\item Après les boucles, utiliser le constructeur \py{pandas.DataFrame} sur la liste. Préciser les colonnes pour conserver la structure même lorsque la liste est vide.
+\end{enumerate}
+\end{boxméthode}
+
+\subsection{Écrire \py{exporter_csv(df, chemin)}}
+
+\py{pandas.to_numeric} convertit les scores. \py{pandas.to_datetime} convertit les dates. Compter les valeurs devenues manquantes lors de ces conversions. Contrôler les répétitions avec \py{duplicated} sur le bulletin, la CVE, l'éditeur et le produit. Une répétition inattendue doit être expliquée avant la suppression d'une ligne.
+
+Utiliser \py{to_csv} avec l'encodage UTF-8 et sans index technique. Préserver le fichier précédent si la collecte a échoué. Relire le nouveau CSV avec \py{read_csv} en imposant le format texte aux versions. Vérifier les colonnes, l'effectif, les accents et l'égalité des couples distincts avant et après relecture.
+
+\begin{remarque}[Attention]
+\textbf{Livrer le CSV dès ce contrôle.} Emma en a besoin pour son analyse et Raphaël pour les tests. Joindre la date de collecte, les anomalies et les nombres de publications sans CVE. Ne pas attendre la messagerie pour leur donner le fichier.
+\end{remarque}
+
+\newpage
+\section{Finaliser main.py et préparer la remise}
+\textbf{Attendre les décisions du groupe pour les alertes.} Après le notebook d'Emma, fixer le seuil EPSS dans \py{SEUIL_EPSS} et préparer les abonnements dans \py{ABONNEMENTS}. Raphaël doit avoir terminé ses fonctions avant leur import. La collecte et l'export restent utilisables séparément.
+
+\subsection{Terminer la boucle sur les abonnements}
+\begin{enumerate}
+\item Dans \py{main()}, enchaîner \py{collecter}, \py{indexer_cves}, \py{enrichir}, \py{construire_tableau} et \py{exporter_csv}. Contrôler le bilan avant toute notification.
+\item Parcourir les abonnements. Appeler \py{selectionner} avec le tableau, l'abonnement et le seuil. Si plusieurs produits reviennent au même destinataire, regrouper les lignes par CVE pour cette personne.
+\item Appeler \py{preparer_message} une fois par destinataire. Une valeur absente signifie qu'aucun message n'est à envoyer. Dans les autres cas, récupérer l'objet et le texte.
+\item En mode aperçu, afficher le résultat sans appeler la fonction d'envoi. Une fois les contrôles terminés et l'envoi volontairement activé, vérifier les paramètres privés puis appeler \py{envoyer_message} avec le destinataire, l'objet et le corps.
+\end{enumerate}
+
+\textbf{Attendre le retour de Raphaël.} Il vérifie l'absence d'envoi en mode aperçu et les cas de sélection vide. Emma compare les effectifs du filtre à ses résultats. Reprendre le premier écart constaté avant la capture vidéo.
+
+\subsection{Rédiger les deux README et vérifier les livrables}
+
+Dans les deux fichiers Markdown existants, retirer les délimiteurs de commentaire HTML avant de rédiger. Le README principal doit permettre de reproduire le travail depuis une installation propre. Indiquer l'environnement testé, les dépendances, les modes de lecture, la commande de lancement, les tests, les sorties et la procédure d'export HTML. Le README des données précise la provenance et le rôle de chaque dossier.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Livrable & Dernière vérification avec le trinôme \\
+Programme et README & Lancement depuis la racine, chemins relatifs, erreurs signalées, absence de secrets. \\
+CSV & Relecture des dix-sept colonnes et vérification de la période couverte. \\
+Notebook et HTML & Emma a relancé les cellules dans l'ordre et vérifié la lecture autonome de l'export. \\
+Vidéo & Capture annotée de trois minutes sans audio. Montrer la collecte, le CSV, les graphiques et la personnalisation de l'alerte. \\
+\end{tableau}
+\end{center}
+
+\begin{remarque}
+Avant le TD9, vérifier l'anonymat des noms de fichiers, des chemins affichés, des cellules et de la vidéo. Garder les trois guides personnels hors de la remise. Préparer séparément la feuille des noms et des contributions réelles. Chacun doit savoir expliquer l'ensemble du programme.
+\end{remarque}
+\end{document}

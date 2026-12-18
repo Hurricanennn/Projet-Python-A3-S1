@@ -1,0 +1,342 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage{cours-matheo}
+\fancyhead[R]{\small 18 décembre 2026}
+\fancyfoot[R]{\small Python - 2026 - 2027}
+% --- AJOUTS du document ---
+\fancyfoot[L]{} % AJOUT : neutraliser la signature personnelle du gabarit.
+\setcounter{tocdepth}{1} % AJOUT : conserver le plan des étapes sur une page.
+\tikzset{bloc/.style={draw=#1,fill=#1!5,thick,rounded corners=3pt,align=center,inner sep=6pt,font=\small},flux/.style={-{Stealth[length=2.2mm]},thick,myblue!80!black,shorten <=2pt,shorten >=2pt}} % AJOUT : conventions des schémas.
+
+
+\newcommand{\py}[1]{\texttt{\detokenize{#1}}} % AJOUT : noms de fonctions et chemins.
+\setlength{\emergencystretch}{2em} % AJOUT : conserver les noms de fonctions sur une seule ligne.
+\usepackage{hyperref}
+\begin{document}
+\thispagestyle{fancy}
+\chaptertitle{Projet Python}{Du bulletin ANSSI au courriel}
+\vspace{-0.9cm}
+\begin{center}
+    \textit{Comprendre et construire un outil de veille sur les vulnérabilités}
+\end{center}
+
+\medskip
+Une entreprise utilise plusieurs logiciels. Le CERT-FR publie de nouveaux bulletins. Comment savoir lesquels concernent les logiciels installés, quelles failles méritent une attention prioritaire et à qui transmettre l'information ?
+
+Notre programme doit répondre à ces trois questions. On partira des publications de l'Agence nationale de la sécurité des systèmes d'information (ANSSI). On les complétera avec les renseignements de MITRE et de FIRST. On construira ensuite un tableau permettant d'analyser les résultats et de préparer un courriel adapté à chaque abonné.
+
+\begin{boxdef}{Bulletin, vulnérabilité et produit}
+Un \textbf{avis} du CERT-FR décrit des vulnérabilités et les moyens d'y remédier. Une \textbf{alerte} attire l'attention sur une situation qui demande une intervention rapide. Tous deux sont des bulletins.
+
+Un \textbf{identifiant CVE} est la référence commune d'une vulnérabilité. Il permet de rapprocher les informations présentes dans plusieurs sources. Un même bulletin peut citer plusieurs CVE et une même CVE peut concerner plusieurs produits.
+\end{boxdef}
+
+On comprend alors pourquoi on doit conserver plusieurs identifiants. Pour dénombrer les publications, on utilise la référence du bulletin. Pour compter les vulnérabilités, on utilise la CVE. Pour prévenir un abonné, on regarde en plus l'éditeur, le logiciel et sa version.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Information & Question à laquelle elle permet de répondre \\
+CWE & Quelle est la nature de la faiblesse décrite ? \\
+CVSS & Quelle est sa gravité technique sur une échelle de 0 à 10 ? \\
+EPSS & À la date du relevé, quelle est la probabilité estimée d'une exploitation dans les 30 jours suivants ? \\
+Produit et versions & L'installation suivie est-elle concernée par cette publication ? \\
+\end{tableau}
+\end{center}
+
+La gravité et la probabilité d'exploitation peuvent conduire à des classements différents. On étudiera les deux indicateurs dans le notebook avant de choisir nos règles d'alerte. Les définitions de référence sont données par FIRST dans le \href{https://www.first.org/cvss/v3.1/specification-document}{standard CVSS 3.1} et la \href{https://www.first.org/epss/}{présentation d'EPSS}.
+
+\begin{boxméthode}{Comment avancer à trois ?}
+Chacun possède son propre guide. Les trois premières pages sont communes. À partir de la page 4, chaque membre retrouve ses fichiers, l'ordre des opérations et les résultats à communiquer. Pour commencer, chacun peut travailler sur ses fonctions de lecture ou de transformation sans attendre que le programme complet existe.
+\end{boxméthode}
+\vfill
+{\small\textit{Document interne du trinôme.} D'après le sujet « Analyse des avis et alertes ANSSI avec enrichissement des CVE », publié le 8 décembre 2026. Conserver les guides nominatifs hors du rendu anonyme.\par}
+
+\newpage
+\section{Comment les fichiers travaillent-ils ensemble ?}\label{commun:arch}
+Un \textbf{module} est ici un fichier Python qui regroupe des fonctions liées à une même tâche. Le fichier \py{main.py} les appelle et transmet leurs résultats à l'étape suivante. La figure~\ref{fig:ensemble} donne le trajet des données pendant une exécution.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+ \node[bloc=myblue,minimum width=48mm] (local) at (-3.55,0) {\textbf{Fichiers locaux}\\Dossier \texttt{donnees/}};
+ \node[bloc=myblue,minimum width=48mm] (web) at (3.55,0) {\textbf{Accès en ligne}\\Flux RSS et API};
+ \node[bloc=myblue,minimum width=74mm] (ac) at (0,-1.6) {\texttt{config.py} et \texttt{acces\_donnees.py}};
+ \node[bloc=myblue,minimum width=74mm] (id) at (0,-2.95) {\texttt{bulletins.py} et \texttt{extraction\_cve.py}};
+ \node[bloc=myred,minimum width=48mm] (mi) at (-3.55,-4.55) {\texttt{mitre.py}\\Gravité et produits};
+ \node[bloc=myred,minimum width=48mm] (ep) at (3.55,-4.55) {\texttt{epss.py}\\Probabilité et date};
+ \node[bloc=mygreen,minimum width=74mm] (csv) at (0,-6.25) {\texttt{consolidation.py}\\Tableau pandas et fichier CSV};
+ \node[bloc=mygreen,minimum width=58mm] (nb) at (-3.55,-8) {\texttt{analyse.ipynb}\\Graphiques et interprétation};
+ \node[bloc=mygreen,minimum width=58mm] (msg) at (3.55,-8) {\texttt{alertes.py} et \texttt{notifications.py}\\Sélection et envoi};
+ \foreach \u/\v in {local/ac,web/ac,ac/id,id/mi,id/ep,mi/csv,ep/csv,csv/nb,csv/msg}
+   \draw[flux] (\u) -- (\v);
+\end{tikzpicture}
+\caption{Les deux utilisations du tableau. Le notebook peut relire le CSV à tout moment.}
+\label{fig:ensemble}
+\end{figure}
+
+\textbf{La lecture.} Un flux RSS fournit une liste de publications et de liens. Un document JSON contient des données structurées que Python transforme notamment en listes et en dictionnaires. Une API permet de demander des informations à un service. On doit pouvoir lire des copies locales ou accéder aux publications en ligne.
+
+\textbf{L'enrichissement.} On sépare les couples bulletin--CVE de la liste des CVE distinctes. Les couples conservent l'origine de l'information. La seconde liste permet d'interroger chaque source une seule fois par CVE au cours d'une exécution.
+
+\textbf{La consolidation.} On construit un DataFrame, c'est-à-dire un tableau pandas. Chaque ligne décrit un bulletin, une CVE et un produit identifié avec son éditeur. On conserve les différentes versions d'un même produit dans une seule cellule.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Responsable & Fichiers dont cette personne assure les modifications \\
+Emma & \py{bulletins.py}, \py{mitre.py} et \py{analyse.ipynb}. \\
+Raphaël & \py{extraction_cve.py}, \py{epss.py}, \py{alertes.py}, \py{notifications.py} et \py{tests/test_projet.py}. \\
+Mathéo & \py{config.py}, \py{acces_donnees.py}, \py{consolidation.py}, \py{main.py}, \py{requirements.txt} et les deux README. \\
+\end{tableau}
+\end{center}
+
+Les modules de traitement se trouvent dans \py{modules/}. Les fichiers \py{main.py}, \py{config.py} et le notebook se trouvent à la racine. On garde \py{modules/__init__.py} sans traitement afin que l'import d'un module ne déclenche ni téléchargement ni envoi.
+
+\newpage
+\section{Quelles données se transmet-on ?}\label{commun:formats}
+On fixe les clés avant de travailler séparément. Deux fonctions peuvent être correctes isolément et ne pas fonctionner ensemble si l'une écrit une clé différente de celle que l'autre lit. Les noms ci-dessous sont identiques dans les trois guides.
+
+\subsection{Du bulletin à la fiche enrichie}
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Objet Python & Structure retenue \\
+\py{doc} & Dictionnaire brut issu d'un fichier JSON ou d'une réponse en ligne. On conserve ses clés d'origine. \\
+\py{bulletin} & Dictionnaire à sept clés. Les six champs \py{id_anssi}, \py{type_bulletin}, \py{titre}, \py{date_publication}, \py{resume}, \py{lien} décrivent le bulletin. \py{detail} contient le dictionnaire brut. \\
+\py{bulletins} & Liste des bulletins normalisés. Le type est \py{"Avis"} ou \py{"Alerte"}. \\
+\py{liens} et \py{ids} & Liste triée des couples distincts \py{(id_anssi, cve)} et liste triée des identifiants CVE distincts. \\
+\py{produit} & Dictionnaire avec \py{editeur}, \py{produit} et \py{versions}. Les deux premiers champs sont du texte. Le dernier est une liste de chaînes. \\
+\py{fiche} & Dictionnaire avec \py{description}, \py{cwe}, \py{cvss}, \py{version_cvss}, \py{gravite}, \py{produits} issus de MITRE, puis \py{epss} et \py{date_epss} issus de FIRST. \py{produits} est une liste de dictionnaires. \\
+\py{fiches} & Dictionnaire dont chaque clé est un identifiant CVE et chaque valeur la fiche enrichie correspondante. \\
+\end{tableau}
+\end{center}
+
+\subsection{Du tableau au destinataire}
+
+\textbf{Les dix-sept colonnes du CSV.} On conserve les six champs descriptifs du bulletin, la clé \py{cve}, les sept champs de la fiche autres que \py{produits}, puis les trois champs du produit. On réunit les versions dans une chaîne avec la barre verticale \verb+|+. On utilise le même séparateur pour plusieurs CWE distincts.
+
+\textbf{Les dates et les absences.} Les dates sont au format année-mois-jour. Les scores sont des nombres. Les versions restent du texte. Une valeur inconnue est représentée par \py{None} en Python, puis par une valeur manquante dans pandas. Une collection sans élément est vide. Une lecture qui échoue doit être signalée séparément.
+
+\textbf{Les alertes.} Un \py{abonnement} est un dictionnaire avec \py{editeur}, \py{produit}, \py{version} et \py{destinataire}. Une \py{selection} est un dictionnaire qui associe à chaque CVE retenue la liste de ses lignes pour cet abonné. L'adresse du destinataire reste hors du CSV.
+
+\begin{remarque}[Attention]
+Les données réelles peuvent manquer au départ. Pour avancer, chacun vérifie sa fonction directement avec une entrée du type indiqué sur cette page, préparée en mémoire. La vérification sur les fichiers réels vient ensuite. On transmet aux autres le fichier modifié, le nom de la fonction et le résultat du contrôle.
+\end{remarque}
+
+\newpage
+\fancyhead[L]{\small Projet Python \enspace / \enspace Emma}
+\chaptertitle{Guide de travail}{Emma}
+\vspace{-0.9cm}
+\begin{center}\textit{Normaliser les bulletins, décrire les produits et analyser le CSV}\end{center}
+\medskip
+Ton travail répond à deux questions. Comment rendre comparables des avis et des alertes qui ne présentent pas les mêmes champs ? Une fois les données rassemblées, que peut-on en conclure sur les vulnérabilités recensées ? Tu interviens au début du traitement, lors de l'enrichissement puis dans le notebook.
+
+\renewcommand{\contentsname}{Parcours d'Emma}
+{\hypersetup{linkcolor=black}\tableofcontents}
+
+\begin{boxméthode}{Aujourd'hui}
+Ouvrir \py{modules/bulletins.py}. Construire d'abord \py{normaliser_bulletin} sur un dictionnaire déjà en mémoire. La fonction est indépendante de la lecture des fichiers. Dès que Mathéo a terminé \py{lister_fichiers} et \py{lire_json}, utiliser ces deux fonctions pour constituer la liste de bulletins avec \py{charger_bulletins}.
+\end{boxméthode}
+
+La figure~\ref{fig:perso} indique comment tes fonctions interviennent dans le programme.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\node[bloc=myblue,minimum width=43mm,minimum height=14mm] (a) at (0,0) {Document JSON\\ou entrée RSS};
+\node[bloc=mygreen,minimum width=48mm,minimum height=14mm] (b) at (5.5,0) {Emma\\Bulletin normalisé};
+\node[bloc=myblue,minimum width=43mm,minimum height=14mm] (c) at (11,0) {Raphaël\\Extraction des CVE};
+\draw[flux] (a)--(b);
+\draw[flux] (b)--(c);
+\end{tikzpicture}
+\caption{Le dictionnaire de bulletin est le point commun entre les sources.}
+\label{fig:perso}
+\end{figure}
+
+\textbf{Quand s'arrêter pour cette séance ?} La liste contient les avis et les alertes, chaque bulletin possède les sept clés attendues et Raphaël accède directement à ses références par le champ \py{detail}. Si les fonctions de lecture ne sont pas prêtes, transmettre la normalisation déjà testée et reporter uniquement l'assemblage.
+
+
+\newpage
+\section{Emma — ce que tu peux commencer et ce que tu dois attendre}
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={X[1,l] X[1.75,l] X[1.35,l]}}
+Travail & Condition de départ & Résultat transmis \\
+Normalisation & \textbf{Dès maintenant.} Un dictionnaire en mémoire suffit. & Sept clés dont le détail brut, pour Raphaël et Mathéo. \\
+Lecture locale & \textbf{Attendre Mathéo.} Il fournit les deux fonctions de lecture et les chemins des dossiers. & Une liste de bulletins pour Mathéo. \\
+Extraction MITRE & \textbf{Indépendante.} Dès la prochaine séance, une fiche en mémoire suffit. La lecture en série attendra les identifiants de Raphaël et le lecteur de Mathéo. & Six champs par CVE pour Mathéo. \\
+Lecture RSS & \textbf{Attendre Mathéo.} Il fournit les adresses et la fonction de téléchargement. Ta normalisation doit aussi être validée. & Une liste identique dans sa structure à celle du mode local. \\
+Analyse & \textbf{Attendre Mathéo.} Le CSV doit avoir été exporté et relu après intégration des deux sources d'enrichissement. & Résultats chiffrés et proposition de seuils pour le groupe. \\
+Validation finale & \textbf{Attendre Raphaël.} Après le choix collectif des critères, il te communique les effectifs du filtre. & Concordance avec le notebook à périmètre identique. \\
+\end{tableau}
+\end{center}
+
+\begin{boxméthode}{Pendant une attente}
+Si le lecteur de fichiers manque, vérifier la conservation du document brut et la présence des sept clés. Si le téléchargement manque, préparer l'association entre champs RSS et champs du bulletin. Si le CSV manque, préparer les questions du notebook et définir l'unité de comptage pour chaque graphique. Réserver les conclusions aux données vérifiées.
+\end{boxméthode}
+
+\textbf{Qui modifie quoi ?} Tu écris le contenu de \py{bulletins.py}, de \py{mitre.py} et de \py{analyse.ipynb}. Mathéo effectue les imports dans le programme principal et conserve la responsabilité des accès au réseau. Raphaël prend en charge les tests partagés. Communique-lui les cas limites qui doivent être couverts.
+
+\begin{remarque}[Attention]
+Tu peux proposer des seuils sans disposer du filtre de Raphaël. C'est précisément ton analyse qui lui permettra de commencer ce filtre. La comparaison avec son résultat intervient seulement après.
+\end{remarque}
+
+\newpage
+\section{bulletins.py — normaliser une publication}
+\textbf{Pourquoi commencer par une seule publication ?} La difficulté est d'abord de savoir ce que l'on veut extraire. Si ce travail est fait correctement sur un dictionnaire, il suffira ensuite de répéter l'opération pour chaque document, quelle que soit sa provenance.
+
+\subsection{Écrire \py{normaliser_bulletin(doc, type_bulletin)}}
+
+\textbf{Sans attente.} La fonction reçoit un dictionnaire brut et le type déterminé par le dossier ou le flux. Elle renvoie un nouveau dictionnaire. Elle n'ouvre aucun fichier et ne dépend d'aucune fonction de Mathéo. On peut ainsi vérifier séparément que la lecture fonctionne et que la transformation est correcte.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Clé à remplir & Où lire l'information et comment la traiter ? \\
+\py{id_anssi} & Lire \py{reference}. Vérifier que la valeur est présente et non vide avant de l'utiliser comme identifiant. \\
+\py{type_bulletin} & Reprendre l'argument de la fonction. Contrôler qu'il appartient aux deux valeurs autorisées. \\
+\py{titre} & Lire \py{title}, enlever les espaces de bordure et signaler un titre manquant. \\
+\py{date_publication} & Privilégier la première publication. Si la date reste inconnue, conserver une valeur manquante. \\
+\py{resume} & Récupérer \py{summary} si ce champ est disponible. Distinguer ce résumé de la description d'une CVE. \\
+\py{lien} & Utiliser l'adresse du bulletin ou la reconstruire à partir du type et de la référence. \\
+\py{detail} & Conserver le dictionnaire brut pour l'extraction des CVE. Ne pas modifier ses clés. \\
+\end{tableau}
+\end{center}
+
+\begin{boxméthode}{Lire un dictionnaire sans perdre d'information}
+\begin{enumerate}
+\item Utiliser \py{dict.keys()} pour examiner les clés de la source. Vérifier la présence de la référence avant de commencer la transformation.
+\item Pour les champs facultatifs, \py{dict.get(cle, defaut)} renvoie la valeur de la clé si elle existe et le défaut sinon. Si la clé existe avec la valeur \py{None}, le défaut ne s'applique pas.
+\item Vérifier que la valeur est une chaîne avant d'utiliser \py{str.strip()}, qui retire les espaces aux extrémités. Éviter de transformer une absence en texte.
+\item Créer les sept clés dans un nouveau dictionnaire et le renvoyer en une fois. Le document reçu doit rester intact.
+\end{enumerate}
+\end{boxméthode}
+\textbf{Contrôle autonome.} Préparer un document complet, puis le même document privé de son résumé. Comparer les ensembles des clés de sortie. Ils doivent être égaux. Le titre et la référence restent inchangés. Pour un document sans référence, signaler le problème à la fonction appelante, qui décidera de poursuivre avec le fichier suivant.
+
+\newpage
+\section{bulletins.py — réunir les deux sources}
+\subsection{Dès que Mathéo livre la lecture locale}
+
+\textbf{Fonction à écrire.} \py{charger_bulletins(racine)} reçoit le chemin du répertoire des données et renvoie une liste de bulletins. Importer \py{lister_fichiers} et \py{lire_json} depuis le module d'accès aux données quand ils sont disponibles.
+
+\begin{boxméthode}{Imbriquer les deux boucles}
+\begin{enumerate}
+\item Créer une liste vide avant de traiter les dossiers. Associer le dossier \py{avis} au type \py{Avis} et le dossier \py{alertes} au type \py{Alerte}.
+\item La première boucle parcourt ces deux associations. Construire le chemin du dossier et le transmettre à \py{lister_fichiers}.
+\item La seconde boucle parcourt les chemins renvoyés. Appeler successivement \py{lire_json} puis \py{normaliser_bulletin}. Ajouter le dictionnaire obtenu à la liste avec \py{list.append}.
+\item Traiter une erreur de lecture au niveau du fichier en cause. Noter le chemin et la raison de l'échec. Renvoyer la liste seulement après les deux boucles.
+\end{enumerate}
+\end{boxméthode}
+
+\textbf{Pourquoi cet ordre ?} Une liste initialisée dans la boucle extérieure perdrait les avis au passage aux alertes. Un retour dans la boucle intérieure arrêterait le programme au premier fichier. Comparer séparément les nombres d'avis et d'alertes avec les nombres de fichiers lus et d'échecs signalés.
+
+\subsection{Dès que Mathéo livre le téléchargement}
+
+\textbf{Fonction à écrire.} \py{lire_flux(url, nature)} reçoit l'adresse RSS et le type du bulletin. La liste renvoyée doit avoir exactement la même forme que celle de la lecture locale.
+
+\begin{enumerate}
+\item Appeler \py{telecharger(url)}. Donner le contenu binaire de la réponse à \py{feedparser.parse}. La propriété \py{entries} regroupe les publications. Si elle est vide, examiner les erreurs du lecteur de flux.
+\item Parcourir les entrées. Pour chaque publication, relever le titre, le lien et la description. Dans \py{email.utils}, la fonction \py{parsedate_to_datetime} convertit la date RSS en objet date et heure. Utiliser ensuite \py{date()} puis \py{isoformat()}.
+\item Pour obtenir le détail, normaliser la barre finale du lien et ajouter \py{json/}. Télécharger ce document. La méthode \py{response.json()} convertit la réponse en objet Python.
+\item Normaliser la fiche avec la première fonction. Compléter les champs manquants grâce à l'entrée RSS. Conserver comme lien l'adresse destinée au lecteur.
+\end{enumerate}
+
+\begin{remarque}[Attention]
+Les archives et les flux ne couvrent pas forcément les mêmes périodes. Comparer un même bulletin à révision identique. Ne pas confondre la date de révision et la publication initiale. Vérifier les clés sur la \href{https://www.cert.ssi.gouv.fr/alerte/CERTFR-2024-ALE-001/json/}{fiche JSON du CERT-FR indiquée dans le sujet}.
+\end{remarque}
+
+\textbf{À transmettre.} Donner à Mathéo les deux fonctions de collecte et confirmer à Raphaël que la liste des CVE est encore accessible dans chaque détail.
+
+\newpage
+\section{mitre.py — retrouver les scores et les produits}
+\textbf{À la séance suivante, sans attendre.} Travailler sur une fiche brute MITRE déjà lue ou sur un dictionnaire de test. L'extraction du contenu est indépendante du téléchargement et de la construction du CSV. Mathéo se charge d'associer la fiche à la bonne CVE.
+
+\subsection{Écrire \py{lire_score(mesures)}}
+
+Les mesures se trouvent dans \py{metrics}, à l'intérieur de \py{containers} puis \py{cna}. Cette liste peut contenir plusieurs systèmes de notation. La fonction renvoie dans cet ordre le score de base, la clé de version et la gravité.
+
+\begin{boxméthode}{Chercher une mesure exploitable}
+\begin{enumerate}
+\item Parcourir les versions que le groupe sait lire. Notre première version donnera priorité à \py{cvssV3_1}, puis à \py{cvssV3_0}. Signaler les versions non prises en charge.
+\item Pour chaque version, parcourir toute la liste des mesures. Chercher la clé avec \py{dict.get}. Une mesure sans cette clé ne met pas fin à la recherche.
+\item Lire \py{baseScore} et \py{baseSeverity} dans le même bloc. Vérifier que le score est numérique et compris entre 0 et 10. Un zéro reste un score valide.
+\item Renvoyer le triplet dès qu'un score convient. Après épuisement des possibilités, renvoyer trois valeurs manquantes.
+\end{enumerate}
+\end{boxméthode}
+
+\subsection{Écrire \py{lire_produits(affected)}}
+
+Une entrée contient un éditeur, un produit et une liste de conditions sur les versions. Utiliser le couple éditeur--produit comme clé d'un dictionnaire de travail. \py{dict.setdefault} retrouve la valeur associée ou l'initialise quand la clé n'existe pas. Un ensemble par produit permet de retirer les répétitions avec \py{set.add}.
+
+Parcourir les produits, puis les versions de chacun. Pour les versions exactes, retenir les entrées dont le statut indique qu'elles sont touchées. Respecter les exclusions. Pour les intervalles, conserver l'information de borne et son caractère inclusif ou exclusif. Si l'on ne peut pas conclure sur une version installée, laisser cette correspondance à vérifier. Ne jamais comparer des numéros de version comme des nombres décimaux.
+
+Parcourir ensuite \py{dict.items()} pour récupérer chaque couple et son ensemble. Transformer l'ensemble en liste déterministe avec \py{sorted}. Renvoyer une liste de dictionnaires ayant les clés \py{editeur}, \py{produit} et \py{versions}.
+
+\subsection{Assembler \py{extraire_mitre(doc)}}
+
+Lire \py{descriptions}, privilégier un texte français disponible, puis retenir une autre description exploitable. Pour les CWE, parcourir \py{problemTypes}, puis les descriptions de chaque entrée. Regrouper les \py{cweId} distincts avec le séparateur commun.
+
+\textbf{Contrôle et transmission.} Renvoyer à Mathéo les six champs de la fiche MITRE définis page 3. Vérifier qu'un score absent laisse les produits disponibles, qu'un produit sans version reste identifiable et que les versions d'un produit ne se retrouvent pas chez un autre.
+
+\newpage
+\section{analyse.ipynb — préparer les données et les graphiques}
+
+\textbf{Quand commencer ?} Attendre que Mathéo ait exporté et relu le CSV. Le notebook doit pouvoir être relancé sans connexion, sans interroger les API et sans envoyer de message. Utiliser les sept cellules existantes dans leur ordre et ajouter des commentaires d'analyse en Markdown.
+
+\subsection{Cellules 1 et 2. Lire et contrôler}
+
+\py{pandas.read_csv} transforme le fichier en DataFrame. Ouvrir le CSV transmis par Mathéo et imposer le type texte aux versions. La méthode \py{head()} montre les premières lignes, \py{info()} indique les types et les effectifs renseignés. L'attribut \py{shape} donne les dimensions du tableau.
+
+\begin{boxméthode}{Choisir la bonne unité de comptage}
+\begin{enumerate}
+\item Vérifier les dix-sept noms et compter les valeurs manquantes par colonne avec \py{isna()} puis \py{sum()}. Contrôler les conversions de scores et de dates.
+\item Regrouper les lignes avec \py{groupby} sur la CVE. Pour une même date et une même version de score, \py{nunique()} permet de détecter les résultats contradictoires. Les examiner avant toute suppression.
+\item Garder le tableau complet. Avec \py{drop_duplicates}, créer des vues distinctes par CVE, par bulletin et par couple produit--CVE en précisant les colonnes qui définissent l'unicité.
+\end{enumerate}
+\end{boxméthode}
+
+\subsection{Cellules 3 et 4. Confronter la gravité et l'exploitation}
+
+Pour l'histogramme, travailler sur une observation par CVE avec un score disponible. La fonction \py{hist} de Matplotlib répartit les valeurs dans des intervalles et en compte les effectifs. Nommer les axes avec \py{xlabel} et \py{ylabel}. Préciser la version de CVSS et la proportion des CVE que l'on a pu classer.
+
+Pour le nuage de points, appliquer \py{dropna} aux deux colonnes de scores simultanément afin de conserver les paires. \py{scatter} place le CVSS en abscisse et l'EPSS en ordonnée. Indiquer combien de points ont été écartés. Les fonctions \py{axvline} et \py{axhline} peuvent matérialiser les seuils étudiés.
+
+\subsection{Cellules 5 et 6. Comparer les produits et les périodes}
+
+Grouper par éditeur et produit puis compter les CVE distinctes. \py{sort_values} classe les effectifs et \py{plot.barh} représente les écarts. Pour les CWE multiples, séparer la chaîne avec \py{str.split}, puis utiliser \py{explode} pour obtenir une ligne par catégorie avant le comptage.
+
+Transformer les dates par \py{to_datetime}. L'accesseur \py{dt.to_period} permet de regrouper les publications par mois. Distinguer les types de bulletin. Les mois incomplets et les dates manquantes doivent être signalés.
+
+\begin{remarque}[Attention]
+Un bulletin sans CVE n'engendre aucune ligne dans le CSV détaillé. Pour décrire l'ensemble des publications, utiliser le bilan de collecte de Mathéo. Sinon, limiter explicitement le titre du graphique aux bulletins comportant une CVE.
+\end{remarque}
+
+\newpage
+\section{Choisir les critères et transmettre l'analyse}
+
+\subsection{Cellule 7. Mesurer l'effet d'un changement de seuil}
+
+Le groupe doit maintenant décider dans quels cas prévenir un abonné. Une gravité technique importante et une probabilité d'exploitation élevée répondent à deux questions différentes. Le graphique aide à discuter le choix. Il ne suffit pas à lui seul pour décider.
+
+\begin{boxméthode}{Comparer plusieurs règles dans les mêmes conditions}
+\begin{enumerate}
+\item Fixer un produit, une période et une version de CVSS. Compter les CVE distinctes pour lesquelles chaque indicateur est disponible.
+\item Distinguer les CVE critiques des CVE de gravité élevée selon le barème de la version retenue. Pour la version 3.1, le groupe propose de garder la classe critique dès 9 et d'étudier l'EPSS pour les scores compris entre 7 inclus et 9 exclu.
+\item Préparer une liste de seuils EPSS. La parcourir sans changer les autres paramètres. À chaque tour, calculer le nombre de CVE retenues, écartées et indéterminées. Conserver les effectifs dans un tableau.
+\item Tracer l'effectif retenu en fonction du seuil avec \py{plot}. Si augmenter le seuil augmente la sélection, vérifier le sens des comparaisons, les doublons et les valeurs manquantes.
+\item Présenter les résultats aux deux autres membres. Décider ensemble de la valeur retenue, de l'inclusion des bornes et du traitement des scores absents. Documenter ces décisions dans la dernière cellule.
+\end{enumerate}
+\end{boxméthode}
+
+\subsection{Que doit recevoir chaque membre du groupe ?}
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Destinataire & Travail transmis et utilisation \\
+Raphaël & Règle de sélection, version des scores, comparaisons et cas à vérifier. Il peut alors programmer le filtre et comparer ses décomptes à ceux du notebook. \\
+Mathéo & Seuils retenus et chemin du CSV lu. Il reporte les réglages dans \py{config.py} et vérifie la reproductibilité de l'analyse. \\
+Groupe & Notebook exécuté et copie HTML. Chaque graphique doit préciser l'unité comptée, l'effectif, le résultat observé et une limite. \\
+\end{tableau}
+\end{center}
+
+\subsection{Vérifier la remise}
+
+Une fois le filtre de Raphaël disponible, comparer les effectifs à critères identiques. Redémarrer le noyau, relancer les cellules dans l'ordre et vérifier que les résultats ne dépendent d'aucune variable conservée en mémoire. Exporter le notebook en HTML avec la fonction d'export Jupyter ou l'outil \py{nbconvert}. Ouvrir le HTML séparément et contrôler la présence des graphiques et des légendes.
+
+\textbf{Pour la revue du TD9.} Savoir expliquer pourquoi une CVE peut apparaître plusieurs fois dans le CSV, pourquoi certaines analyses la comptent une seule fois et comment le seuil modifie la sélection. Vérifier les sorties de cellules et les chemins personnels avant la remise anonyme.
+\end{document}
