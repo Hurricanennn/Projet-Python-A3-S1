@@ -7,12 +7,17 @@
 \setcounter{tocdepth}{1} % AJOUT : conserver le plan des étapes sur une page.
 \tikzset{bloc/.style={draw=#1,fill=#1!5,thick,rounded corners=3pt,align=center,inner sep=6pt,font=\small},flux/.style={-{Stealth[length=2.2mm]},thick,myblue!80!black,shorten <=2pt,shorten >=2pt}} % AJOUT : conventions des schémas.
 
-
 \newcommand{\py}[1]{\texttt{\detokenize{#1}}} % AJOUT : noms de fonctions et chemins.
 \setlength{\emergencystretch}{2em} % AJOUT : conserver les noms de fonctions sur une seule ligne.
+\usepackage{fancyvrb} % AJOUT : Python copiable et sorties.
+\usepackage{upquote} % AJOUT : apostrophes droites dans les extraits.
+\DefineVerbatimEnvironment{pythoncode}{Verbatim}{fontsize=\small,frame=leftline,framesep=2.5mm,xleftmargin=4mm,rulecolor=\color{myblue}} % AJOUT
+\DefineVerbatimEnvironment{resultat}{Verbatim}{fontsize=\small,frame=leftline,framesep=2.5mm,xleftmargin=4mm,rulecolor=\color{mygreen}} % AJOUT
+\DefineVerbatimEnvironment{terminal}{Verbatim}{fontsize=\small,frame=leftline,framesep=2.5mm,xleftmargin=4mm,rulecolor=\color{black}} % AJOUT
 \usepackage{hyperref}
 \begin{document}
 \thispagestyle{fancy}
+\addtocontents{toc}{\protect\setcounter{tocdepth}{0}}
 \chaptertitle{Projet Python}{Du bulletin ANSSI au courriel}
 \vspace{-0.9cm}
 \begin{center}
@@ -45,11 +50,344 @@ Produit et versions & L'installation suivie est-elle concernée par cette public
 La gravité et la probabilité d'exploitation peuvent conduire à des classements différents. On étudiera les deux indicateurs dans le notebook avant de choisir nos règles d'alerte. Les définitions de référence sont données par FIRST dans le \href{https://www.first.org/cvss/v3.1/specification-document}{standard CVSS 3.1} et la \href{https://www.first.org/epss/}{présentation d'EPSS}.
 
 \begin{boxméthode}{Comment avancer à trois ?}
-Chacun possède son propre guide. Les trois premières pages sont communes. À partir de la page 4, chaque membre retrouve ses fichiers, l'ordre des opérations et les résultats à communiquer. Pour commencer, chacun peut travailler sur ses fonctions de lecture ou de transformation sans attendre que le programme complet existe.
+Commencer par le premier fichier, page~\pageref{base:debut}. On apprend à lire un dictionnaire et à écrire une fonction, puis on crée le fichier commun \py{cas.py} page~\pageref{base:cas}. Le parcours personnel commence page~\pageref{perso}. On peut effectuer les essais seul avant de réunir les trois travaux.
 \end{boxméthode}
 \vfill
 {\small\textit{Document interne du trinôme.} D'après le sujet « Analyse des avis et alertes ANSSI avec enrichissement des CVE », publié le 8 décembre 2026. Conserver les guides nominatifs hors du rendu anonyme.\par}
 
+\newpage
+\section{Écrire et exécuter son premier fichier Python}\label{base:debut}
+Une instruction est une action à réaliser. Pour commencer, on va donner à Python trois instructions. Il leur faudra un fichier, un endroit où les exécuter et un moyen d'observer ce qui se passe.
+
+\subsection{Où faut-il écrire ?}
+\begin{enumerate}
+\item Sur ton ordinateur, créer un dossier vide nommé \py{atelier_python} à côté du projet, en dehors du dépôt Git. Dans VS Code, choisir \textit{Fichier}, puis \textit{Ouvrir le dossier}. Sélectionner ce dossier.
+\item Dans l'explorateur de gauche, créer un fichier \py{debut.py}. L'extension \py{.py} indique un fichier Python. Saisir le bloc bleu ci-dessous dans l'éditeur et enregistrer avec \texttt{Cmd + S} ou \texttt{Ctrl + S}.
+\item Choisir \textit{Terminal}, puis \textit{Nouveau terminal}. Le terminal est la zone où l'on demande au système de lancer un programme. Vérifier que le dossier affiché est bien \py{atelier_python}.
+\end{enumerate}
+
+% atelier new debut.py
+\textbf{Créer \py{debut.py}}
+\begin{pythoncode}
+titre = "Avis de securite"
+nombre = 2
+print(titre, nombre)
+\end{pythoncode}
+
+\textbf{Dans le terminal uniquement.} Choisir la commande adaptée au système et appuyer sur Entrée.
+\begin{center}
+\begin{tableau}{colspec={l l l}}
+Système & Vérifier Python & Lancer le fichier \\
+Mac ou Linux & \py{python3 --version} & \py{python3 debut.py} \\
+Windows & \py{py --version} & \py{py debut.py} \\
+\end{tableau}
+\end{center}
+\textbf{Résultat attendu}
+\begin{resultat}
+Avis de securite 2
+\end{resultat}
+
+\subsection{Que fait Python à chaque ligne ?}
+\textbf{Ligne 1.} Les guillemets délimitent du texte, appelé chaîne de caractères. Le signe \py{=} associe la valeur de droite au nom de gauche. Ce nom, \py{titre}, est une variable.
+
+\textbf{Ligne 2.} La valeur \py{2} est un nombre entier. Avec des guillemets, elle serait du texte. Python peut additionner deux nombres ou assembler deux chaînes. Il faut donc savoir quel type de valeur on manipule.
+
+\textbf{Ligne 3.} \py{print} est une fonction déjà disponible. Les parenthèses déclenchent l'appel. La virgule sépare les valeurs à afficher. Python remplace chaque nom par sa valeur puis écrit le résultat dans le terminal.
+
+\begin{remarque}[Attention]
+Les blocs bleus vont dans le fichier indiqué. Les blocs verts montrent ce que l'on doit lire, sans le recopier. Après une modification, enregistrer et relancer la commande en adaptant le nom du fichier. Si le terminal affiche trois chevrons, quitter la console avec \py{exit()} avant de taper une commande système. Si Python est introuvable, installer Python 3 puis rouvrir le terminal.
+\end{remarque}
+
+\newpage
+\section{Lire une liste et un dictionnaire sans se perdre}
+
+Un bulletin possède un titre et peut citer plusieurs vulnérabilités. Une liste convient pour ranger des éléments successifs. Un dictionnaire permet de retrouver une information par son nom. On va d'abord les manipuler séparément.
+
+% atelier new contenu.py
+\textbf{Créer \py{contenu.py}}
+\begin{pythoncode}
+noms = ["Atlas", "Boreal"]
+print(noms[0])
+print(len(noms))
+
+avis = {"titre": "Mise a jour", "produits": noms}
+print(avis["titre"])
+print(avis["produits"][1])
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+Atlas
+2
+Mise a jour
+Boreal
+\end{resultat}
+
+\textbf{Les crochets.} Dans la première ligne, ils créent la liste. Derrière le nom \py{noms}, ils servent à demander une position. La première position porte le numéro 0, la deuxième le numéro 1. La fonction \py{len} donne le nombre d'éléments. Pour deux éléments, le dernier indice vaut donc 1.
+
+\textbf{Les accolades.} Elles délimitent le dictionnaire. À gauche des deux-points se trouve la clé. À droite, on place sa valeur. Ici, la valeur associée à la clé \py{"produits"} est la liste déjà rangée sous le nom \py{noms}.
+
+\textbf{Dernière ligne.} On lit de gauche à droite. On ouvre d'abord la clé \py{"produits"} et on obtient une liste. On peut alors demander l'élément à l'indice 1. Essayons maintenant avec les références d'un bulletin.
+
+% atelier new references.py
+\textbf{Créer \py{references.py}}
+\begin{pythoncode}
+avis = {"cves": [{"name": "X"}, {"name": "Y"}]}
+references = avis["cves"]
+premiere = references[0]
+print(premiere["name"])
+print(avis.get("resume", "Absent"))
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+X
+Absent
+\end{resultat}
+
+\begin{boxméthode}{Décomposer une expression}
+Si la lecture de \py{avis["cves"][0]["name"]} paraît compliquée, garder les variables intermédiaires ci-dessus. Afficher \py{type(references)} et \py{type(premiere)}. On obtient respectivement \py{list} et \py{dict}. Le type de l'objet indique si l'on doit chercher par position ou par clé.
+\end{boxméthode}
+
+\textbf{Bonne pratique.} Pour une clé obligatoire, les crochets signalent une absence par une erreur \py{KeyError}. Pour un champ facultatif, \py{get} permet d'indiquer une valeur par défaut. Une clé présente avec la valeur \py{None} conserve cette valeur. Le défaut s'applique seulement quand la clé manque.
+
+\newpage
+\section{Répéter une opération et prendre une décision}
+
+On cherche les identifiants présents dans un bulletin. Si on lit seulement la position 0, on laisse de côté toutes les autres références. Pour répéter le même travail, on utilise une boucle \py{for}.
+
+% atelier new boucle.py
+\textbf{Créer \py{boucle.py}}
+\begin{pythoncode}
+references = [{"name": "X"}, {}, {"name": "Y"}]
+identifiants = []
+
+for reference in references:
+    nom = reference.get("name")
+    if nom is not None:
+        identifiants.append(nom)
+
+print(identifiants)
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+['X', 'Y']
+\end{resultat}
+
+\textbf{Avant la boucle.} On prépare une liste vide une seule fois. À chaque tour, \py{reference} désigne un des dictionnaires de la liste de départ. Le mot \py{in} indique dans quelle collection on va les chercher.
+
+\textbf{Dans la boucle.} Le signe \py{:} annonce un bloc d'instructions. Les quatre espaces à gauche indiquent quelles lignes appartiennent à ce bloc. Le \py{if} ouvre un deuxième bloc. Sa ligne intérieure est donc décalée de huit espaces.
+
+\textbf{La condition.} \py{None} représente ici l'absence de valeur. La condition est vraie si l'on a obtenu un nom. La méthode \py{append} ajoute alors ce nom à la fin de la liste existante. Inutile de réaffecter la liste, car la méthode la modifie directement.
+
+\begin{center}
+\begin{tableau}{colspec={c l c c l}}
+Tour & Dictionnaire lu & \py{nom} & Ajout & Liste après le tour \\
+1 & Nom présent & \py{"X"} & Oui & \py{["X"]} \\
+2 & Dictionnaire vide & \py{None} & Non & \py{["X"]} \\
+3 & Nom présent & \py{"Y"} & Oui & \py{["X", "Y"]} \\
+\end{tableau}
+\end{center}
+
+\begin{boxex}{Pourquoi l'affichage a-t-il lieu une seule fois ?}
+La ligne \py{print(identifiants)} revient à la marge gauche. Python l'exécute quand la boucle est terminée. En la décalant de quatre espaces, on verrait l'état de la liste après chacun des trois tours. C'est un moyen simple de trouver le tour où apparaît une erreur.
+\end{boxex}
+
+\begin{remarque}[Attention]
+Une liste créée à l'intérieur de la boucle est recréée à chaque tour. On perd alors ce que l'on avait accumulé. Autre piège, \py{=} donne une valeur à un nom et \py{==} compare deux valeurs. Une comparaison donne \py{True} ou \py{False}.
+\end{remarque}
+
+\textbf{À retenir pour le projet.} On parcourra d'abord les fichiers d'un dossier, puis les références d'un bulletin, puis les produits d'une fiche. À chaque fois, se demander ce qui est préparé avant la boucle, ce qui doit changer à chaque tour et ce que l'on veut récupérer à la fin.
+
+\newpage
+\section{Construire une fonction et récupérer son résultat}\label{base:fonction}
+
+Une fonction regroupe des instructions que l'on veut pouvoir réutiliser. Avant d'écrire le corps, on formule une phrase simple. « Je reçois une liste de références et je renvoie les noms présents. » La première moitié donne le paramètre. La seconde donne ce que doit produire \py{return}.
+
+% atelier new fonction.py
+\textbf{Créer \py{fonction.py}}
+\begin{pythoncode}
+def extraire_noms(references):
+    """Renvoie les noms disponibles dans la liste."""
+    noms = []
+    for reference in references:
+        nom = reference.get("name")
+        if nom is not None:
+            noms.append(nom)
+    return noms
+
+avis = [{"name": "X"}, {"name": "Y"}]
+resultat = extraire_noms(avis)
+print(resultat)
+print(extraire_noms([]))
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+['X', 'Y']
+[]
+\end{resultat}
+
+\textbf{Définir.} \py{def} crée une fonction. Le nom \py{extraire_noms} indique l'action. Le paramètre \py{references} est le nom qui sera utilisé dans la fonction. Les triples guillemets délimitent la documentation de la fonction, appelée \textit{docstring}.
+
+\textbf{Appeler.} À la lecture de la définition, Python mémorise le travail à faire. C'est l'appel avec \py{avis} qui lance ce travail. Ici, \py{avis} est l'argument, autrement dit la valeur fournie au paramètre.
+
+\textbf{Renvoyer.} Le \py{return} met fin à l'appel et rend sa valeur à la ligne qui l'a demandé. Le résultat est rangé dans \py{resultat}. Avec une liste vide, la boucle ne fait aucun tour et la liste initiale est tout de même renvoyée.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\node[bloc=myblue,minimum width=36mm] (a) at (0,0) {Argument\\\texttt{avis}};
+\node[bloc=mygreen,minimum width=49mm] (b) at (5.45,0) {Appel\\\texttt{extraire\_noms(avis)}};
+\node[bloc=myblue,minimum width=37mm] (c) at (10.9,0) {Valeur reçue\\\texttt{['X', 'Y']}};
+\draw[flux] (a)--(b);
+\draw[flux] (b)--(c);
+\end{tikzpicture}
+\caption{Le trajet de la liste lors du premier appel.}
+\label{fig:appel}
+\end{figure}
+La figure~\ref{fig:appel} montre pourquoi on peut réutiliser la liste renvoyée. \py{print} affiche une information à l'écran. \py{return} transmet une valeur à la suite du programme. Une fonction qui se termine sans \py{return} explicite renvoie \py{None}.
+
+\begin{remarque}[Attention]
+Ici, \py{return noms} est aligné avec \py{for}. Le décaler vers la droite arrêterait la fonction dès le premier tour. Pour repérer ce défaut, essayer au moins une liste vide et une liste de deux références.
+\end{remarque}
+
+\newpage
+\section{Repérer une erreur et écrire du Python lisible}
+
+\subsection{Que signifie une valeur absente ?}
+
+Le texte JSON utilise \py{null}. Quand le module \py{json} le lit, Python obtient \py{None}. On vérifie cette valeur avec \py{is None}. Le chiffre zéro est différent. Il peut constituer une mesure parfaitement valide.
+
+% atelier new absence.py
+\textbf{Créer \py{absence.py}}
+\begin{pythoncode}
+import json
+
+doc = json.loads('{"score": null, "total": 0}')
+print(doc["score"] is None)
+print(doc["total"] is None)
+
+if doc["total"] == 0:
+    print("Aucun bulletin")
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+True
+False
+Aucun bulletin
+\end{resultat}
+
+Le mot \py{import} donne accès à un module. Ici, \py{json.loads} lit du JSON contenu dans une chaîne. Les apostrophes extérieures marquent la chaîne Python et les guillemets intérieurs entourent les clés du JSON. Pour un fichier déjà ouvert, on utilisera \py{json.load}, sans le dernier s.
+
+\subsection{Comment lire le message d'erreur ?}
+Regarder d'abord la dernière ligne du message pour connaître le type d'erreur. Remonter jusqu'à la ligne de son propre fichier, lire le numéro, puis afficher la valeur et le type de la variable en cause juste avant l'opération.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Message & Première chose à vérifier \\
+\py{NameError} & Le nom existe-t-il ? Dans une condition Python, écrire \py{None}. Le nom \py{null} seul serait recherché comme une variable. \\
+\py{IndentationError} & Utiliser quatre espaces par niveau. Vérifier les lignes après \py{def}, \py{if} et \py{for}. \\
+\py{KeyError} & Afficher les clés avec \py{doc.keys()}. Vérifier la casse et le niveau du dictionnaire. \\
+\py{IndexError} & Contrôler la longueur avant de demander une position. \\
+\py{TypeError} & Afficher \py{type(valeur)} et vérifier que l'opération convient au type reçu. \\
+\py{FileNotFoundError} & Afficher le chemin cherché et contrôler le dossier depuis lequel le fichier a été lancé. \\
+\end{tableau}
+\end{center}
+
+\begin{boxméthode}{Quatre habitudes à prendre dès maintenant}
+Choisir un nom explicite comme \py{date_publication}. Donner à chaque fonction une responsabilité précise. Ajouter un commentaire avec \texttt{\#} pour expliquer une décision utile à la relecture. Après chaque petite modification, enregistrer, relancer et comparer ce qui s'affiche au résultat prévu.
+\end{boxméthode}
+
+\newpage
+\section{Réutiliser ses fonctions dans un deuxième fichier}\label{base:cas}
+
+À partir d'ici, garder dans \py{atelier_python} les fichiers déjà créés. Un fichier Python peut servir de module à un autre. On va donc réunir les données de travail dans un seul fichier, accessible à chacun sans attendre les deux autres membres.
+
+% atelier new cas.py
+\textbf{Créer \py{cas.py}}
+\begin{pythoncode}
+X = "CVE-0000-0001"
+Y = "CVE-0000-0002"
+
+AVIS = {
+    "reference": "A",
+    "title": "Deux failles",
+    "date": "2026-01-10",
+    "url": "https://example.org/avis/A/",
+    "summary": "Atlas et Boreal",
+    "cves": [{"name": X}, {"name": Y}, {"name": X}],
+}
+
+ALERTE = {
+    "reference": "B",
+    "title": "Suivi d'Atlas",
+    "date": "2026-01-12",
+    "url": "https://example.org/alerte/B/",
+    "cves": [{"name": X}],
+}
+\end{pythoncode}
+
+Les noms en majuscules désignent des valeurs que l'on prévoit de garder fixes. Les références et les produits sont fictifs. L'avis contient volontairement une répétition et l'alerte ne possède pas de résumé. On aura ainsi de quoi tester deux difficultés réelles. Aucun appel réseau n'est nécessaire.
+
+% atelier new verifier.py
+\textbf{Créer \py{verifier.py}}
+\begin{pythoncode}
+from cas import AVIS, ALERTE, X
+
+assert AVIS["cves"][0]["name"] == X
+assert "summary" not in ALERTE
+print(AVIS["reference"], len(AVIS["cves"]))
+print(ALERTE["reference"], len(ALERTE["cves"]))
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+A 3
+B 1
+\end{resultat}
+
+\textbf{Pourquoi cela fonctionne-t-il ?} \py{from cas import} demande les noms définis dans le fichier voisin \py{cas.py}. On omet l'extension. Une instruction \py{assert} compare le résultat à une attente. Quand la condition est vraie, rien ne s'affiche. Sinon, Python s'arrête avec \py{AssertionError}. On réserve ces vérifications aux tests. Pour refuser une entrée invalide dans le programme, on écrira une condition explicite.
+
+\begin{remarque}[Attention]
+Conserver \py{cas.py}. Les essais personnels s'appuient sur ces mêmes données. Au moment d'intégrer, transférer uniquement les fonctions utiles dans les modules du projet. Les données fictives et les affichages temporaires restent dans l'atelier.
+\end{remarque}
+
+\newpage
+\section{Installer les bibliothèques et travailler à trois}\label{base:install}
+
+\textbf{Quand en a-t-on besoin ?} Les premiers essais fonctionnent avec Python seul. Revenir ici avant le premier import de \py{pandas}, \py{matplotlib}, \py{requests} ou \py{feedparser}. Un environnement virtuel est un dossier contenant un Python et des bibliothèques réservés au travail en cours.
+
+\subsection{Commandes à taper dans le terminal}
+Dans le dossier de travail, utiliser le bloc correspondant à son ordinateur. Une commande se lance à la fois. Si une étape échoue, lire le message avant de passer à la suivante.
+
+\textbf{Mac ou Linux}
+\begin{terminal}
+python3 -m venv .venv
+source .venv/bin/activate
+\end{terminal}
+\textbf{Windows, dans l'invite de commandes classique}
+\begin{terminal}
+py -m venv .venv
+.venv\Scripts\activate.bat
+\end{terminal}
+La première ligne crée l'environnement une fois. La deuxième l'active dans le terminal ouvert. L'activation est à refaire dans un nouveau terminal. Quand l'environnement est actif, la commande \py{python} lance son interpréteur. La commande suivante y installe les bibliothèques des guides.
+\begin{terminal}
+python -m pip install pandas matplotlib requests feedparser
+python -c "import pandas, matplotlib, requests, feedparser"
+\end{terminal}
+\py{-m} demande à Python d'exécuter un module. \py{pip} est celui qui installe les bibliothèques. La deuxième commande vérifie les imports. Si tout fonctionne, elle se termine sans afficher de texte.
+
+\subsection{Passer de l'atelier au dépôt}
+
+\begin{boxméthode}{Éviter de se gêner en travaillant sur le même projet}
+\begin{enumerate}
+\item Répéter la préparation de l'environnement à la racine du dépôt si nécessaire. Quand Mathéo aura préparé \py{requirements.txt}, la commande \py{python -m pip install -r requirements.txt} installera la liste commune.
+\item Dans VS Code, ouvrir la palette de commandes et choisir \textit{Python: Select Interpreter}. Sélectionner l'interpréteur de \py{.venv}. Le notebook utilisera le même environnement.
+\item Travailler dans les fichiers attribués. Lorsqu'une fonction est prête, indiquer aux autres son nom, ce qu'elle attend et ce qu'elle renvoie. Donner le résultat d'un test effectué.
+\item Dans le dépôt, un module placé sous \py{modules/} se désigne depuis \py{main.py} avec le préfixe \py{modules.}. Garder les exemples, l'environnement et les secrets hors du dépôt.
+\end{enumerate}
+\end{boxméthode}
+
+\begin{remarque}
+Un message \py{ModuleNotFoundError} peut indiquer que la bibliothèque est installée dans un autre environnement. Contrôler le chemin de l'interpréteur avec \py{python -c "import sys; print(sys.executable)"} dans le terminal. Éviter de nommer un fichier personnel \py{json.py} ou \py{pandas.py}, car il pourrait masquer le module attendu.
+\end{remarque}
 \newpage
 \section{Comment les fichiers travaillent-ils ensemble ?}\label{commun:arch}
 Un \textbf{module} est ici un fichier Python qui regroupe des fonctions liées à une même tâche. Le fichier \py{main.py} les appelle et transmet leurs résultats à l'étape suivante. La figure~\ref{fig:ensemble} donne le trajet des données pendant une exécution.
@@ -123,6 +461,8 @@ Les données réelles peuvent manquer au départ. Pour avancer, chacun vérifie 
 
 \newpage
 \fancyhead[L]{\small Projet Python \enspace / \enspace Raphaël}
+\phantomsection\label{perso}
+\addtocontents{toc}{\protect\setcounter{tocdepth}{1}}
 \chaptertitle{Guide de travail}{Raphaël}
 \vspace{-0.9cm}
 \begin{center}\textit{Identifier les CVE, estimer leur probabilité d'exploitation et préparer les alertes}\end{center}
@@ -130,9 +470,10 @@ Les données réelles peuvent manquer au départ. Pour avancer, chacun vérifie 
 Ton travail conserve le lien entre un bulletin et chaque faille qu'il cite. Grâce à toi, le programme pourra retrouver les publications qui justifient un courriel sans compter plusieurs fois la même vulnérabilité. Tu écriras également les tests qui vérifient les échanges entre les modules.
 
 \renewcommand{\contentsname}{Parcours de Raphaël}
-{\hypersetup{linkcolor=black}\tableofcontents}
+{\hypersetup{linkcolor=black}\small\tableofcontents}
 
 \begin{boxméthode}{Aujourd'hui}
+Commencer par l'essai de la page~\pageref{premier}. Conserver \py{cas.py} dans le même dossier. Pour le dépôt, voici l'ordre à suivre.\par
 Ouvrir \py{modules/extraction_cve.py}. Commencer par \py{extraire_cves}, puis écrire \py{indexer_cves}. Les deux fonctions peuvent être testées avec des dictionnaires en mémoire. Ouvrir ensuite \py{tests/test_projet.py} pour conserver ces vérifications. Aucune connexion et aucun autre module du groupe ne sont nécessaires pour ce premier travail.
 \end{boxméthode}
 
@@ -157,7 +498,7 @@ La figure~\ref{fig:perso} indique comment tes fonctions interviennent dans le pr
 \begin{center}
 \begin{tableau}{width=\linewidth,colspec={X[1,l] X[1.75,l] X[1.35,l]}}
 Travail & Condition de départ & Résultat transmis \\
-Extraction et premiers tests & \textbf{Dès maintenant.} Utiliser les clés \py{id_anssi} et \py{detail} fixées page 3. & Une liste de couples et une liste de CVE pour Mathéo. \\
+Extraction et premiers tests & \textbf{Dès maintenant.} Utiliser les clés \py{id_anssi} et \py{detail} fixées page~\pageref{commun:formats}. & Une liste de couples et une liste de CVE pour Mathéo. \\
 Contrôle sur disque & \textbf{Attendre Emma et Mathéo.} Il faut une liste de bulletins réellement chargée. & Comparaison avec les références de la source. \\
 EPSS & \textbf{Indépendant.} À la prochaine séance, travailler sur une réponse brute. Pour le traitement en série, attendre le lecteur de Mathéo. & Score et date par CVE pour Mathéo. \\
 Aperçu du courriel & \textbf{Indépendant.} La forme de la sélection est déjà fixée. Préparer le texte sans ouvrir de connexion. & Fonction de composition pour Mathéo. \\
@@ -206,6 +547,167 @@ Après les deux boucles, appliquer \py{sorted} à chaque ensemble. Cette fonctio
 \textbf{À transmettre.} Donner les deux fonctions à Mathéo. Pour le contrôle sur disque, attendre la liste de bulletins d'Emma. La projection des couples sur leur deuxième élément doit redonner exactement l'ensemble des identifiants à enrichir.
 
 \newpage
+\subsection{Premier essai guidé. Retirer un doublon}\label{premier}
+
+Ouvrir \py{atelier_python} et garder le fichier \py{cas.py} de la page~\pageref{base:cas}. Pour l'instant, on reçoit directement la fiche. On peut donc travailler sans attendre la normalisation d'Emma.
+
+% atelier new extraction_cve.py
+\textbf{Créer \py{extraction_cve.py}}
+\begin{pythoncode}
+import re
+
+def extraire_cves(detail):
+    """Renvoie les identifiants valides sans repetition."""
+    ids = set()
+    for ref in detail.get("cves") or []:
+        nom = ref.get("name")
+        if not isinstance(nom, str):
+            continue
+        nom = nom.strip().upper()
+        if re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,}", nom):
+            ids.add(nom)
+    return ids
+\end{pythoncode}
+
+\textbf{Pourquoi \py{set()} ?} Une liste conserverait toutes les mentions. Un ensemble conserve chaque valeur une seule fois. L'ensemble vide s'écrit \py{set()}, car les accolades vides créent un dictionnaire.
+
+\textbf{Une condition pour passer au tour suivant.} Si le nom n'est pas une chaîne, \py{continue} saute le reste de ce tour. On évite alors d'appliquer une méthode de texte à une valeur absente. La méthode \py{strip} retire les espaces extérieurs puis \py{upper} convertit les lettres en majuscules.
+
+\textbf{Lire le motif.} Le préfixe \py{r} indique une chaîne brute. La partie \py{[0-9]} représente un chiffre. Le nombre 4 entre accolades impose exactement quatre chiffres. La virgule après le 4 dans le second groupe signifie « au moins quatre ». La fonction \py{fullmatch} examine le nom entier.
+
+% atelier new essai_cve.py
+\textbf{Créer \py{essai_cve.py}}
+\begin{pythoncode}
+from cas import AVIS, ALERTE, X, Y
+from extraction_cve import extraire_cves
+
+ids = extraire_cves(AVIS)
+print(len(AVIS["cves"]), len(ids))
+print(sorted(ids))
+assert ids == {X, Y}
+assert extraire_cves(ALERTE) == {X}
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+3 2
+['CVE-0000-0001', 'CVE-0000-0002']
+\end{resultat}
+
+\textbf{Ce que l'on vient de vérifier.} La première entrée donne $X$, la deuxième ajoute $Y$ et la troisième retrouve $X$. Le nombre de références lues est donc 3 et le nombre d'identifiants conservés vaut 2. \py{sorted} permet d'obtenir le même ordre à chaque affichage.
+
+\begin{remarque}[Attention]
+L'essai suppose que chaque élément de la liste est un dictionnaire. Dans le projet, contrôler cette hypothèse et signaler les éléments mal formés. Ne pas confondre une liste explicitement vide avec un document que l'on n'a pas pu lire.
+\end{remarque}
+
+\newpage
+\subsection{Deuxième essai. Construire les couples bulletin--CVE}
+
+Le premier ensemble est propre à un seul bulletin. Il nous faut maintenant deux collections pour toute la série. Garder la première fonction et ajouter la suivante à la fin du même fichier, à la marge gauche.
+
+% atelier add extraction_cve.py
+\textbf{Ajouter à \py{extraction_cve.py}}
+\begin{pythoncode}
+def indexer_cves(bulletins):
+    liens = set()
+    ids = set()
+    for bulletin in bulletins:
+        reference = bulletin["id_anssi"]
+        for cve in extraire_cves(bulletin["detail"]):
+            liens.add((reference, cve))
+            ids.add(cve)
+    return sorted(liens), sorted(ids)
+\end{pythoncode}
+
+\textbf{Pourquoi deux paires de parenthèses ?} Dans \py{liens.add((reference, cve))}, la paire intérieure construit un couple. La paire extérieure appelle la méthode \py{add} avec ce couple pour unique argument. Un couple de chaînes est immuable et peut être rangé dans un ensemble.
+
+% atelier new essai_index.py
+\textbf{Créer \py{essai_index.py}}
+\begin{pythoncode}
+from cas import AVIS, ALERTE
+from extraction_cve import indexer_cves
+
+bulletins = [
+    {"id_anssi": "A", "detail": AVIS},
+    {"id_anssi": "B", "detail": ALERTE},
+]
+liens, ids = indexer_cves(bulletins)
+for reference, cve in liens:
+    print(reference, cve)
+print(len(liens), len(ids))
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+A CVE-0000-0001
+A CVE-0000-0002
+B CVE-0000-0001
+3 2
+\end{resultat}
+
+\begin{center}
+\begin{tableau}{colspec={l c c}}
+Après lecture de & Nombre de couples & Nombre de CVE distinctes \\
+L'avis $A$ & 2 & 2 \\
+L'avis $A$ et l'alerte $B$ & 3 & 2 \\
+\end{tableau}
+\end{center}
+\textbf{Lecture du résultat.} Le couple qui associe $B$ à $X$ est nouveau. L'identifiant $X$ était déjà connu. Cette différence est précisément ce qui permet à Mathéo de ne charger la fiche de $X$ qu'une fois tout en conservant les deux sources.
+
+\textbf{Aujourd'hui.} À ce stade, aller directement au premier test de la page~\pageref{rap:test}. Pour l'intégration, garder les deux fonctions et l'import de \py{re} dans \py{modules/extraction_cve.py}. Les deux petits fichiers d'essai restent dans l'atelier. Revenir ensuite page~\pageref{commun:fin} pour la vérification sur disque.
+
+\newpage
+\subsection{Fin de la première séance. Vérifier les trois travaux ensemble}\label{commun:fin}
+
+\textbf{Attendre les trois premières fonctions de traitement et les deux lecteurs.} Sur un seul poste, réunir les fichiers suivants dans un dossier d'atelier commun. Ils sont au même niveau, sans sous-dossier \py{modules}. On prépare un essai d'assemblage hors du dépôt.
+
+\begin{center}
+\begin{tableau}{width=\linewidth,colspec={l X[l]}}
+Qui fournit les fichiers ? & Ce qu'il faut pour ce contrôle \\
+Mathéo & \py{config.py}, \py{cas.py}, \py{acces_donnees.py} et les deux documents créés par \py{preparer.py}. \\
+Emma & \py{bulletins.py} avec \py{normaliser_bulletin}. \\
+Raphaël & \py{extraction_cve.py} avec \py{extraire_cves} et \py{indexer_cves}. \\
+\end{tableau}
+\end{center}
+\textbf{Emma ajoute la fonction de lecture ci-dessous dans cette copie de son fichier.} La première ligne importe les fonctions de Mathéo. Dans le projet final, regrouper les imports en tête de fichier et utiliser le chemin du paquet.
+
+% atelier add bulletins.py
+\textbf{Ajouter à \py{bulletins.py}}
+\begin{pythoncode}
+from acces_donnees import lire_json, lister_fichiers
+
+def charger_bulletins(racine):
+    bulletins = []
+    for dossier, nature in [("avis", "Avis"), ("alertes", "Alerte")]:
+        for chemin in lister_fichiers(racine / dossier):
+            doc = lire_json(chemin)
+            bulletins.append(normaliser_bulletin(doc, nature))
+    return bulletins
+\end{pythoncode}
+
+\textbf{Mathéo crée puis lance ce fichier.} Raphaël compare les couples avec les références lues.
+
+% atelier new ensemble.py
+\textbf{Créer \py{ensemble.py}}
+\begin{pythoncode}
+import config
+from bulletins import charger_bulletins
+from extraction_cve import indexer_cves
+
+bulletins = charger_bulletins(config.SOURCE)
+liens, ids = indexer_cves(bulletins)
+print(len(bulletins), len(liens), len(ids))
+for ref, cve in liens:
+    print(ref, cve)
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+2 3 2
+A CVE-0000-0001
+A CVE-0000-0002
+B CVE-0000-0001
+\end{resultat}
+
+Si le premier nombre est faux, vérifier les dossiers et les sept clés. Si le premier est juste mais pas les deux suivants, afficher le détail de chaque bulletin et les identifiants extraits. Quand les trois nombres concordent, on peut s'arrêter pour aujourd'hui.
+\newpage
 \section{epss.py — associer un score daté à chaque CVE}
 
 \textbf{À la séance suivante.} Tu peux préparer toute la lecture d'une réponse FIRST en mémoire. Le passage sur la collection réelle attend que Mathéo ait terminé \py{charger_fiche}. La fonction dont tu es responsable ne fait aucune requête.
@@ -241,9 +743,62 @@ Un score égal à zéro est une mesure connue. Un test fondé uniquement sur la 
 \textbf{À transmettre.} Mathéo range le score sous \py{epss} et sa date sous \py{date_epss}. Vérifier ensemble qu'une réponse FIRST indisponible ne supprime pas la description ni les produits récupérés par Emma.
 
 \newpage
+\subsection{Manipuler une réponse FIRST sans accès réseau}
+
+La valeur EPSS arrive ici entre guillemets. La comparaison avec un seuil numérique vient après la conversion. Ce premier essai suppose au plus une observation par CVE et traite séparément une valeur manquante et une valeur nulle.
+
+% atelier new epss.py
+\textbf{Créer \py{epss.py}}
+\begin{pythoncode}
+import math
+
+def extraire_epss(doc, cve):
+    for ligne in doc.get("data") or []:
+        if ligne.get("cve") != cve:
+            continue
+        try:
+            score = float(ligne.get("epss"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(score) and 0 <= score <= 1:
+            return score, ligne.get("date")
+    return None, None
+\end{pythoncode}
+
+\textbf{Suivre le chemin de la valeur.} Le signe \py{!=} signifie « différent de ». Si la référence n'est pas celle que l'on cherche, on passe à la suivante. À l'intérieur de \py{try}, Python essaie de convertir. Si la conversion échoue pour une des deux raisons prévues, le bloc \py{except} prend la suite.
+
+\textbf{La double inégalité.} La valeur doit être finie et comprise entre 0 et 1, bornes incluses. Le mot \py{and} exige les deux conditions. Si la vérification réussit, le couple score--date est renvoyé tout de suite.
+
+% atelier new essai_epss.py
+\textbf{Créer \py{essai_epss.py}}
+\begin{pythoncode}
+from cas import X, Y
+from epss import extraire_epss
+
+doc = {"data": [
+    {"cve": Y, "epss": "0.62", "date": "2026-01-15"},
+    {"cve": X, "epss": "0", "date": "2026-01-15"},
+]}
+score, date = extraire_epss(doc, X)
+print(score, date)
+print(extraire_epss({"data": []}, X))
+assert score == 0.0
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+0.0 2026-01-15
+(None, None)
+\end{resultat}
+
+\textbf{Pourquoi avoir placé $Y$ en premier ?} Une fonction qui lirait toujours le premier élément donnerait $0{,}62$ pour $X$. Le contrôle échouerait, même si les deux valeurs sont normalement comprises entre 0 et 1.
+
+\begin{remarque}
+Avant de traiter des réponses historiques, remplacer le premier retour réussi par une mise en mémoire des observations valides et choisir celle de la date voulue. Dans le programme du groupe, garder la référence des valeurs rejetées pour le bilan de collecte.
+\end{remarque}
+\newpage
 \section{notifications.py — composer un courriel et isoler son envoi}
 
-\textbf{Avant le filtre.} On peut construire le texte à partir de la structure définie page 3. Le contenu réel attend la sélection de la page suivante. On ne doit avoir besoin d'aucune donnée de connexion pour lire le message à l'écran.
+\textbf{Avant le filtre.} On peut construire le texte à partir de la structure définie page~\pageref{commun:formats}. Le contenu réel attend la sélection de la page suivante. On ne doit avoir besoin d'aucune donnée de connexion pour lire le message à l'écran.
 
 \subsection{Écrire \py{preparer_message(selection)}}
 
@@ -271,6 +826,104 @@ Si le serveur choisi utilise STARTTLS, \py{smtplib.SMTP} établit la connexion e
 La préparation et l'envoi sont deux appels séparés. En aperçu, seul le premier est autorisé par la configuration du projet. Une absence de message attendu ne doit jamais provoquer l'ouverture d'une connexion.
 \end{remarque}
 
+\newpage
+\subsection{Voir le texte du message sans envoyer de courriel}
+
+On peut déjà tester la mise en forme. La valeur de chaque clé est une liste de lignes. Pour démarrer, affichons seulement le produit et les liens. Les informations de gravité et les versions viendront enrichir chaque paragraphe après le premier essai.
+
+% atelier new notifications.py
+\textbf{Créer \py{notifications.py}}
+\begin{pythoncode}
+def preparer_message(selection):
+    if not selection:
+        return None
+
+    objet = f"Veille : {len(selection)} CVE"
+    paragraphes = []
+    for cve, lignes in selection.items():
+        liens = set()
+        produits = set()
+        for ligne in lignes:
+            if ligne.get("lien"):
+                liens.add(ligne["lien"])
+            if ligne.get("produit"):
+                produits.add(ligne["produit"])
+        noms = ", ".join(sorted(produits))
+        sources = "\n".join(sorted(liens))
+        paragraphes.append(f"{cve} - {noms}\n{sources}")
+    return objet, "\n\n".join(paragraphes)
+\end{pythoncode}
+
+La lettre \py{f} avant une chaîne autorise l'insertion d'une valeur entre accolades. La méthode \py{join} place le texte situé à gauche du point entre deux éléments. La séquence \verb|\n| représente un retour à la ligne. Deux retours séparent les paragraphes.
+
+% atelier new essai_message.py
+\textbf{Créer \py{essai_message.py}}
+\begin{pythoncode}
+from cas import AVIS, ALERTE, X
+from notifications import preparer_message
+
+selection = {X: [
+    {"produit": "Atlas", "lien": AVIS["url"]},
+    {"produit": "Atlas", "lien": ALERTE["url"]},
+]}
+objet, corps = preparer_message(selection)
+print(objet)
+print(corps)
+assert preparer_message({}) is None
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+Veille : 1 CVE
+CVE-0000-0001 - Atlas
+https://example.org/alerte/B/
+https://example.org/avis/A/
+\end{resultat}
+
+\textbf{À observer.} Deux lignes donnent un seul titre et deux sources. Le tri explique l'ordre des liens. Le dernier test vérifie qu'une sélection vide n'entraîne pas la création d'un objet et d'un texte inutiles. Le fichier ne contient aucun appel réseau.
+
+\newpage
+\subsection{Comprendre ce qui est remis au serveur de messagerie}
+
+Composer un texte et fabriquer un courriel sont deux opérations différentes. La classe \py{EmailMessage} ajoute les champs d'adresse et l'objet. On peut vérifier ces champs localement sans envoyer le message.
+
+% atelier new apercu.py
+\textbf{Créer \py{apercu.py}}
+\begin{pythoncode}
+from email.message import EmailMessage
+
+def creer_courriel(expediteur, destinataire, objet, texte):
+    message = EmailMessage()
+    message["From"] = expediteur
+    message["To"] = destinataire
+    message["Subject"] = objet
+    message.set_content(texte)
+    return message
+
+if __name__ == "__main__":
+    courrier = creer_courriel(
+        "atelier@example.org",
+        "lecteur@example.org",
+        "Veille Atlas",
+        "Consulter les deux bulletins.",
+    )
+    print(courrier["Subject"])
+    print(courrier.get_content().strip())
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+Veille Atlas
+Consulter les deux bulletins.
+\end{resultat}
+
+\textbf{L'appel à la classe.} Les parenthèses après \py{EmailMessage} créent un objet vide. Les crochets affectent ses en-têtes. \py{set_content} place le texte dans le corps. La fonction renvoie l'objet afin de pouvoir l'afficher, l'inspecter ou le transmettre plus tard.
+
+\textbf{Pourquoi le dernier bloc est-il décalé ?} Python donne au nom spécial \py{__name__} la valeur \py{"__main__"} quand on lance ce fichier directement. Quand on l'importe depuis un autre fichier, le test est faux. La fonction devient disponible sans construire le message de démonstration.
+
+\begin{boxméthode}{Passage au programme du groupe}
+Dans \py{modules/notifications.py}, conserver la fonction de construction et son import. La fonction d'envoi peut réutiliser l'objet qu'elle renvoie. Garder les adresses de l'atelier hors du programme. Attendre les réglages de Mathéo et une adresse de test autorisée pour le contrôle réel. Le mode aperçu reste indépendant de ces paramètres.
+\end{boxméthode}
+
+\textbf{Contrôle utile.} Changer le texte dans l'appel, enregistrer puis relancer. L'objet reste identique et seul le corps change. En faisant l'inverse, on vérifie que le destinataire et le contenu du message ne sont pas confondus.
 \newpage
 \section{alertes.py — sélectionner les lignes à transmettre}
 
@@ -308,6 +961,101 @@ Adopter les trois mêmes valeurs de retour. Commencer par contrôler la version 
 \textbf{À transmettre.} Donner les effectifs à Emma pour comparaison. Mathéo a besoin de la fonction de sélection, de la fonction de composition et des conditions dans lesquelles elles ne renvoient aucun résultat.
 
 \newpage
+\subsection{Construire le filtre en trois décisions simples}
+
+La règle ci-dessous est provisoire et s'exécute dans l'atelier. Pour le filtre définitif, attendre les résultats d'Emma. L'essai traite les versions exactes, le CVSS 3.1 et des scores déjà convertis en nombres. Il nécessite pandas, page~\pageref{base:install}.
+
+% atelier new alertes.py
+\textbf{Créer \py{alertes.py}}
+\begin{pythoncode}
+import pandas as pd
+
+def concerne(ligne, abonnement):
+    for nom in ("editeur", "produit"):
+        valeur = ligne.get(nom)
+        if pd.isna(valeur):
+            return None
+        if valeur.strip().casefold() != abonnement[nom].strip().casefold():
+            return False
+    versions = ligne.get("versions")
+    if pd.isna(versions) or not versions:
+        return None
+    return abonnement["version"] in versions.split("|")
+
+def prioritaire(ligne, seuil):
+    s = ligne["cvss"]
+    p = ligne["epss"]
+    version = ligne.get("version_cvss")
+    if pd.isna(s) or pd.isna(version) or version != "cvssV3_1":
+        return None
+    if s >= 9:
+        return True
+    if s < 7:
+        return False
+    if pd.isna(p):
+        return None
+    return p >= seuil
+
+def selectionner(df, abonnement, seuil):
+    selection = {}
+    for ligne in df.to_dict("records"):
+        if not concerne(ligne, abonnement):
+            continue
+        if prioritaire(ligne, seuil):
+            cve = ligne["cve"]
+            selection.setdefault(cve, []).append(ligne)
+    return selection
+\end{pythoncode}
+
+\textbf{Le sens des retours.} \py{True} signifie que la condition est satisfaite. \py{False} l'écarte. \py{None} signale une décision impossible. Dans cette première sélection, seules les lignes retenues sont renvoyées. Pour le bilan réel, séparer explicitement les cas indéterminés et noter la raison de chaque exclusion avant de passer au tour suivant.
+
+\textbf{La dernière opération.} \py{setdefault} donne accès à la liste déjà associée à la CVE ou crée une liste vide. \py{append} ajoute la ligne à cette liste. Le dictionnaire d'origine est donc modifié directement. Le test complet vient sur la page suivante.
+
+\newpage
+\subsection{Vérifier le filtre sur trois lignes avant de l'intégrer}
+
+Voici un petit tableau indépendant du CSV de Mathéo. Les trois lignes sont volontairement proches. Les versions et la date sont des textes. Les deux scores sont des nombres. Les champs privés du destinataire ne sont pas nécessaires pour tester la sélection.
+
+% atelier new essai_filtre.py
+\textbf{Créer \py{essai_filtre.py}}
+\begin{pythoncode}
+import pandas as pd
+from cas import X, Y
+from alertes import selectionner
+
+commun = {"editeur": "Delta", "produit": "Atlas",
+          "version_cvss": "cvssV3_1"}
+a = {"editeur": "Delta", "produit": "Atlas", "version": "2.1"}
+
+df = pd.DataFrame([
+    {**commun, "cve": X, "versions": "2.0|2.1",
+     "cvss": 9.8, "epss": 0.04, "id_anssi": "A"},
+    {**commun, "cve": X, "versions": "2.0|2.1",
+     "cvss": 9.8, "epss": 0.04, "id_anssi": "B"},
+    {**commun, "cve": Y, "versions": "2.1",
+     "cvss": 7.5, "epss": 0.62, "id_anssi": "A"},
+])
+retenues = selectionner(df, a, 0.62)
+print(len(retenues), len(retenues[X]))
+print(sorted(selectionner(df, a, 0.63)))
+a["version"] = "2.10"
+print(selectionner(df, a, 0.62))
+\end{pythoncode}
+\textbf{Résultat attendu}
+\begin{resultat}
+2 2
+['CVE-0000-0001']
+{}
+\end{resultat}
+
+\textbf{La notation \py{**commun}.} Elle reprend les clés et valeurs du dictionnaire commun pour construire chaque nouvelle ligne. L'éditeur, le produit et la version du CVSS n'ont donc pas à être saisis trois fois.
+
+\begin{boxex}{Relire chaque affichage}
+Au seuil de $0{,}62$, $X$ est critique et $Y$ atteint exactement la borne. La sélection contient deux CVE et deux lignes pour $X$. À $0{,}63$, $Y$ ne satisfait plus la condition. Enfin, la version 2.10 est différente de la version 2.1. Aucune des trois lignes ne la mentionne, d'où le dictionnaire vide.
+\end{boxex}
+
+\textbf{En cas d'écart.} Afficher dans la boucle les valeurs de \py{concerne} puis de \py{prioritaire} pour une seule ligne. On peut alors déterminer si l'écart vient du produit, de la version ou du seuil. Supprimer ces affichages après le diagnostic.
+\newpage
 \section{tests/test\_projet.py — vérifier chaque livraison}
 
 \textbf{Commencer aujourd'hui avec l'extraction.} Ajouter les autres tests à mesure que les modules sont prêts. Un test vérifie un résultat annoncé avant le lancement. Il doit pouvoir échouer pour une raison précise, sans dépendre de l'état d'un service extérieur.
@@ -340,4 +1088,51 @@ Méthode & Utilisation \\
 \begin{boxméthode}{Contrôler le programme assemblé}
 Une fois \py{main.py} prêt, remplacer les accès réseau et la fonction d'envoi là où le programme les utilise avec \py{unittest.mock.patch}. En mode aperçu, \py{assert_not_called} doit confirmer l'absence d'envoi. Dans VS Code, choisir la découverte \py{unittest}, le dossier \py{tests} et les fichiers commençant par \py{test_}. Vérifier le nombre de tests exécutés et transmettre au groupe les éventuels échecs.
 \end{boxméthode}
+
+\newpage
+\subsection{Premier test automatique, sans les autres modules}\label{rap:test}
+
+Après les deux fonctions d'extraction, on peut déjà protéger ce résultat. Lorsqu'une ligne de code changera, une seule commande permettra de vérifier que le comportement attendu est toujours le même.
+
+% atelier new test_extraction.py
+\textbf{Créer \py{test_extraction.py}}
+\begin{pythoncode}
+import unittest
+
+from cas import AVIS, ALERTE, X, Y
+from extraction_cve import extraire_cves, indexer_cves
+
+class TestExtraction(unittest.TestCase):
+    def test_doublon(self):
+        self.assertEqual(extraire_cves(AVIS), {X, Y})
+
+    def test_liste_vide(self):
+        self.assertEqual(extraire_cves({"cves": []}), set())
+
+    def test_deux_bulletins(self):
+        bulletins = [
+            {"id_anssi": "A", "detail": AVIS},
+            {"id_anssi": "B", "detail": ALERTE},
+        ]
+        liens, ids = indexer_cves(bulletins)
+        self.assertEqual(liens, [("A", X), ("A", Y), ("B", X)])
+        self.assertEqual(ids, [X, Y])
+
+if __name__ == "__main__":
+    unittest.main()
+\end{pythoncode}
+
+\textbf{Résultat attendu.} Lancer le fichier directement dans le terminal. Le rapport doit compter trois tests et se terminer par \py{OK}. La durée peut varier. L'indication \py{Ran 0 tests} ne valide rien.
+
+\textbf{Pourquoi \py{self} ?} On regroupe les trois tests dans une classe. Chaque méthode reçoit comme premier paramètre l'objet de test créé par \py{unittest}. La convention Python est d'appeler ce paramètre \py{self}. Grâce à cet objet, la méthode peut appeler \py{assertEqual} pour comparer le résultat obtenu à celui que l'on a calculé à la main.
+
+\textbf{Un test doit pouvoir échouer.} Dans la copie d'atelier, retirer provisoirement le dernier couple de la liste attendue et relancer. Une différence s'affiche. Rétablir ensuite les trois couples et vérifier que le rapport redevient vert. Cette manipulation ne change aucune fonction du projet.
+
+\begin{boxméthode}{Dans le dossier du groupe}
+Placer les tests dans \py{tests/test_projet.py}. Importer les fonctions depuis \py{modules.extraction_cve}. Définir les données fictives dans les tests pour ne pas dépendre du fichier d'atelier. Depuis la racine du dépôt, exécuter la commande suivante avec l'environnement activé.
+\end{boxméthode}
+\begin{terminal}
+python -m unittest discover -s tests -p "test_*.py" -v
+\end{terminal}
+
 \end{document}
