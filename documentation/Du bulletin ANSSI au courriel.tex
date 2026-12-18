@@ -577,44 +577,4 @@ Section & Fichier à ouvrir & Ce que l'on doit savoir vérifier \\
 
 \textbf{Pour préparer l'oral.} Choisir une ligne du CSV, retrouver la publication qui la justifie et refaire le chemin jusqu'au courriel. Changer ensuite la version du logiciel suivi. Avant de relancer le programme, prévoir ce qui doit changer dans la sélection et ce qui doit rester identique dans le CSV.
 
-\newpage
-\section{Exercices}\label{sec:exos}
-
-Pour chaque question, on reprend les données initiales de l'exemple~\ref{ex:depart}.
-
-\begin{boxexo}[label=exo:compter]{Un avis de plus}
-Un troisième bulletin $C$ mentionne deux fois $Y$. Combien de bulletins, de couples bulletin--CVE et de fiches distinctes doit-on obtenir ?
-\end{boxexo}
-\begin{solution}
-Seul le couple $(C,Y)$ s'ajoute à la figure~\ref{fig:dedup}. On a donc trois bulletins, quatre couples et toujours deux CVE. Les fiches de $X$ et $Y$ déjà en mémoire suffisent.
-\end{solution}
-
-\begin{boxexo}[label=exo:produit]{Un autre logiciel}
-La fiche de $X$ indique un troisième logiciel, Cèdre, touché dans quatre versions. Combien de lignes le CSV doit-il contenir ?
-\end{boxexo}
-\begin{solution}
-On ajoute une ligne pour $A$ et une pour $B$, chacune portant les quatre versions de Cèdre. Le fichier contient donc sept lignes, dont six concernent $X$.
-\end{solution}
-
-\begin{boxexo}[label=exo:manquant]{Une moyenne impossible à interpréter}
-L'EPSS de $Y$ est absent. Un étudiant le remplace par zéro et annonce un EPSS moyen de $2\,\%$. Quelle information peut-on réellement fournir ?
-\end{boxexo}
-\begin{solution}
-La seule mesure disponible est celle de $X$, soit $4\,\%$. La moyenne des valeurs observées vaut donc $4\,\%$ avec une couverture de $1/2$. La moyenne pour les deux CVE reste inconnue. La valeur $2\,\%$ repose sur une hypothèse que la fiche de $Y$ ne justifie pas.
-\end{solution}
-
-\begin{boxexo}[label=exo:seuil]{Une valeur exactement sur le seuil}
-Pour Atlas 2.1, on fixe le seuil EPSS de la seconde condition à $0{,}62$, puis à $0{,}63$. Quelles CVE figurent dans chacun des deux aperçus ?
-\end{boxexo}
-\begin{solution}
-À $0{,}62$, l'égalité est admise. $Y$ figure donc avec $X$ dans le message. À $0{,}63$, $Y$ disparaît. La gravité critique de $X$ suffit pour la retenir dans les deux cas.
-\end{solution}
-
-\begin{boxexo}[label=exo:ordre]{Dans quel ordre filtrer et regrouper ?}
-On garde la première ligne de chaque CVE de l'exemple~\ref{ex:csv}, puis on filtre sur Boréal. Quel résultat obtient-on ? Comment corriger le raisonnement ?
-\end{boxexo}
-\begin{solution}
-La première ligne de $X$ concerne Atlas, de même que celle de $Y$. Boréal disparaît. Il faut d'abord sélectionner les deux lignes de Boréal, puis réunir les deux mentions de $X$. L'abonné retrouve alors une vulnérabilité et les deux références $A$ et $B$. Un changement d'ordre des lignes du CSV doit donner le même message.
-\end{solution}
 \end{document}
-
